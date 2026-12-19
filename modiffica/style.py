@@ -1,0 +1,195 @@
+from PySide6.QtCore import QByteArray, Qt
+from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
+from PySide6.QtSvg import QSvgRenderer
+from .idioma import tr
+
+THEMES = {
+    "oscuro": dict(bg="#101314", panel="#191E20", side="#0B0D0E", text="#ECF0F0", dim="#98A4A6", line="#2B3336",
+                   field="#13181A", hover="#242B2E", bad="#FF8A7A", good="#5FD39A"),
+    "claro": dict(bg="#F1F3F3", panel="#FFFFFF", side="#E5E9E9", text="#161B1C", dim="#586568", line="#CFD7D8",
+                  field="#FFFFFF", hover="#E9EEEE", bad="#B3301F", good="#16794A"),
+}
+# nombre, color, al pasar el ratón, texto encima
+ACCENTS = {
+    "mango": (tr('Mango'), "#F0A53A", "#FFBA57", "#231500"), "turquesa": (tr('Turquesa'), "#2EC4B6", "#4FDACD", "#00211E"),
+    "azul": (tr('Azul'), "#4C8DFF", "#6FA4FF", "#00102E"), "violeta": (tr('Violeta'), "#A884FF", "#BDA1FF", "#180040"),
+    "coral": (tr('Coral'), "#FF7A66", "#FF9685", "#300700"),
+}
+
+
+def colors(theme, accent):
+    c = dict(THEMES[theme] if theme in THEMES else THEMES["oscuro"])
+    _n, c["accent"], c["accenth"], c["onaccent"] = ACCENTS.get(accent, ACCENTS["mango"])
+    a, p = QColor(c["accent"]), QColor(c["panel"])
+    c["sel"] = QColor(*(int(p_ + (a_ - p_) * .2) for a_, p_ in zip(a.getRgb()[:3], p.getRgb()[:3]))).name()
+    return c
+
+
+ICONS = {
+    "abrir": '<path d="M3 7V5a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v2M3 7l2 12h14l2-10H5"/>',
+    "guardar": '<path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>',
+    "cursor": '<path d="m5 4 13 7-6 1.5L9 19z"/>',
+    "texto": '<path d="M4 7V5h12v2M10 5v14M8 19h4M16 13h6M19 10v6"/>',
+    "cambiar": '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/>',
+    "imagen": '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>',
+    "girar_izq": '<path d="M4 4v5h5"/><path d="M5 9a8 8 0 1 1-1 5"/>',
+    "girar_der": '<path d="M20 4v5h-5"/><path d="M19 9a8 8 0 1 0 1 5"/>',
+    "borrar": '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>',
+    "deshacer": '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+    "rehacer": '<path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>',
+    "menos": '<path d="M5 12h14"/>', "mas": '<path d="M12 5v14M5 12h14"/>',
+    "ancho": '<path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/>',
+    "ajustes": '<path d="M4 7h10m4 0h2M4 17h2m4 0h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+    "pagina": '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>',
+    "color": '<path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11"/>',
+    "cerrar": '<path d="m6 6 12 12M18 6 6 18"/>', "info": '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.01"/>',
+    "sol": '<circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/>',
+    "luna": '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5"/>',
+    "izquierda": '<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>', "centro": '<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>',
+    "derecha": '<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>', "subir": '<path d="M12 15V4M7 9l5-5 5 5M5 20h14"/>',
+}
+# Marca propia de la familia TallerAdam (mismo fondo que Atrapa): una hoja con un lápiz que la modifica.
+LOGO = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#12352F"/>'
+        '<path d="M17 12h19l11 11v29H17z" fill="#EEF2F0"/><path d="M36 12v11h11" fill="#C9D3D0"/>'
+        '<path d="M23 31h14M23 38h9" stroke="#9AA9A5" stroke-width="3" stroke-linecap="round"/>'
+        '<path d="M33 50l2-8 15-15 6 6-15 15z" fill="#E9A23B" stroke="#12352F" stroke-width="2.5" stroke-linejoin="round"/></svg>')
+
+
+def pix(svg, size):
+    p = QPixmap(size, size)
+    p.fill(Qt.transparent)
+    q = QPainter(p)
+    QSvgRenderer(QByteArray(svg.encode())).render(q)
+    q.end()
+    return p
+
+
+def _svg(name, color):
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" '
+            f'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{ICONS[name]}</svg>')
+
+
+_cache = {}
+
+
+def icon(name, color="#EEF2F0", on=None):
+    key = name, color, on
+    if key not in _cache:
+        i = QIcon(pix(_svg(name, color), 64))
+        if on:
+            i.addPixmap(pix(_svg(name, on), 64), QIcon.Normal, QIcon.On)
+        _cache[key] = i
+    return _cache[key]
+
+
+def logo():
+    i = QIcon()
+    for s in (16, 32, 48, 64, 128, 256):
+        i.addPixmap(pix(LOGO, s))
+    return i
+
+
+def qss(theme, accent, folder):
+    c = colors(theme, accent)
+    # Qt solo admite flechas y marcas desde archivo.
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, color, path in (("abajo", c["dim"], "m6 9 6 6 6-6"), ("arriba", c["dim"], "m6 15 6-6 6 6"), ("marca", c["onaccent"], "m5 12 5 5 9-10")):
+        f = folder / f"{name}-{theme}-{accent}.svg"
+        f.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2.8" '
+                     f'stroke-linecap="round" stroke-linejoin="round"><path d="{path}"/></svg>', "utf-8")
+        c[name] = f.as_posix()
+    return """
+* { font-family: "Segoe UI Variable Text","Segoe UI","Noto Sans","DejaVu Sans"; font-size: 14px; color: %(text)s; }
+QMainWindow, QDialog, QStackedWidget > QWidget, QScrollArea, #scroll { background: %(bg)s; border: none; }
+QLabel { background: transparent; }
+#side { background: %(side)s; }
+#side QPushButton { color: %(dim)s; background: transparent; border: 1px solid transparent; text-align: left; padding: 11px 12px; border-radius: 9px; font-weight: 600; }
+#side QPushButton:hover { background: %(hover)s; color: %(text)s; }
+#side QPushButton:checked { background: %(sel)s; color: %(text)s; }
+#side QPushButton:focus { border-color: %(accent)s; }
+#side QPushButton#update { background: %(accent)s; color: %(onaccent)s; }
+#side QPushButton#update:hover { background: %(accenth)s; }
+#side QPushButton[compact="true"] { text-align: center; padding: 11px 0; }
+#brand { font-size: 21px; font-weight: 700; }
+#urlbox { background: %(field)s; border: 1px solid %(line)s; border-radius: 10px; }
+#urlbox QLineEdit { border: none; background: transparent; font-size: 16px; padding: 0; }
+#go { background: %(accent)s; color: %(onaccent)s; border: none; border-radius: 10px; font-size: 16px; font-weight: 700; }
+#go:hover { background: %(accenth)s; } #go:focus { border: 2px solid %(text)s; }
+QToolButton { background: %(panel)s; border: 1px solid %(line)s; border-radius: 10px; padding: 5px 10px; font-size: 12px; font-weight: 600; }
+QToolButton:hover, QToolButton:checked { background: %(hover)s; } QToolButton:focus { border-color: %(accent)s; }
+QToolButton::menu-indicator, QPushButton::menu-indicator { image: none; }
+#flat { border: none; background: transparent; }
+#tab { background: transparent; border: none; border-bottom: 2px solid transparent; border-radius: 0; color: %(dim)s; padding: 9px 2px; margin-right: 18px; font-weight: 600; }
+#tab:hover { color: %(text)s; } #tab:checked { color: %(text)s; border-bottom-color: %(accent)s; } #tab:focus { color: %(accent)s; }
+#popup { background: %(panel)s; border: 1px solid %(line)s; border-radius: 14px; }
+#tag { background: %(sel)s; border-radius: 5px; padding: 2px 8px; font-size: 12px; font-weight: 600; }
+#setnav { background: transparent; border: 1px solid transparent; text-align: left; padding: 9px 12px; border-radius: 9px; color: %(dim)s; font-weight: 600; }
+#setnav:hover { background: %(hover)s; } #setnav:checked { background: %(sel)s; color: %(text)s; } #setnav:focus { border-color: %(accent)s; }
+#danger { color: %(bad)s; border: none; background: transparent; font-weight: 600; } #danger:hover { background: %(hover)s; }
+#notice { background: %(sel)s; border-radius: 8px; }
+#picked { background: %(sel)s; border-radius: 8px; }
+QListView { background: transparent; border: none; outline: 0; }
+#h1 { font-size: 24px; font-weight: 700; }
+#h3 { font-weight: 600; }
+#h2 { font-size: 16px; font-weight: 600; }
+#dim { color: %(dim)s; } #bad { color: %(bad)s; } #good { color: %(good)s; }
+#card { background: %(panel)s; border: 1px solid %(line)s; border-radius: 10px; }
+QPushButton { background: %(panel)s; border: 1px solid %(line)s; border-radius: 7px; padding: 7px 14px; }
+QPushButton:hover { background: %(hover)s; }
+QPushButton:focus { border-color: %(accent)s; }
+QPushButton:disabled { color: %(dim)s; }
+QPushButton#main { background: %(accent)s; color: %(onaccent)s; border-color: %(accent)s; font-weight: 600; }
+QPushButton#main:hover { background: %(accenth)s; }
+QPushButton#main:disabled { background: %(line)s; border-color: %(line)s; color: %(dim)s; }
+QLineEdit, QPlainTextEdit, QComboBox, QSpinBox, QDateTimeEdit, QDoubleSpinBox { background: %(field)s; border: 1px solid %(line)s; border-radius: 7px;
+  padding: 6px 9px; selection-background-color: %(accent)s; selection-color: %(onaccent)s; }
+QLineEdit:focus, QPlainTextEdit:focus, QComboBox:focus, QSpinBox:focus { border-color: %(accent)s; }
+QComboBox::drop-down { border: none; width: 24px; }
+QComboBox::down-arrow { image: url("%(abajo)s"); width: 13px; height: 13px; }
+QDateTimeEdit::drop-down { border: none; width: 24px; } QDateTimeEdit::down-arrow { image: url("%(abajo)s"); width: 13px; height: 13px; }
+QSpinBox::up-button, QSpinBox::down-button { border: none; background: transparent; width: 20px; }
+QSpinBox::up-arrow { image: url("%(arriba)s"); width: 11px; height: 11px; } QSpinBox::down-arrow { image: url("%(abajo)s"); width: 11px; height: 11px; }
+QCheckBox::indicator, QTreeWidget::indicator { width: 15px; height: 15px; border: 1px solid %(dim)s; border-radius: 4px; background: %(field)s; }
+QCheckBox::indicator:checked, QTreeWidget::indicator:checked { background: %(accent)s; border-color: %(accent)s; image: url("%(marca)s"); }
+QCheckBox::indicator:focus { border-color: %(accent)s; } QCheckBox:disabled { color: %(dim)s; }
+QComboBox:disabled, QSpinBox:disabled { color: %(dim)s; background: %(bg)s; }
+#thumb { background: %(hover)s; border-radius: 4px; }
+QComboBox QAbstractItemView, QMenu { background: %(panel)s; border: 1px solid %(line)s; selection-background-color: %(sel)s; selection-color: %(text)s; }
+QMenu::item { padding: 7px 22px; } QMenu::item:selected { background: %(sel)s; }
+QTreeWidget { background: %(panel)s; border: 1px solid %(line)s; border-radius: 10px; alternate-background-color: %(panel)s; outline: 0; }
+QTreeWidget::item { padding: 7px 4px; border-bottom: 1px solid %(line)s; }
+QTreeWidget::item:selected { background: %(sel)s; color: %(text)s; }
+QHeaderView::section { background: %(panel)s; color: %(dim)s; border: none; border-bottom: 1px solid %(line)s; padding: 7px 6px; }
+QProgressBar { background: %(line)s; border: none; border-radius: 3px; max-height: 6px; min-height: 6px; }
+QProgressBar::chunk { background: %(accent)s; border-radius: 3px; }
+QScrollBar:vertical { background: transparent; width: 10px; } QScrollBar::handle:vertical { background: %(line)s; border-radius: 5px; min-height: 30px; }
+QScrollBar::add-line, QScrollBar::sub-line { height: 0; width: 0; } QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
+QScrollBar:horizontal { background: transparent; height: 10px; } QScrollBar::handle:horizontal { background: %(line)s; border-radius: 5px; }
+QSlider::groove:horizontal { height: 4px; background: %(line)s; border-radius: 2px; }
+QSlider::handle:horizontal { background: %(accent)s; width: 14px; margin: -5px 0; border-radius: 7px; }
+QSlider::sub-page:horizontal { background: %(accent)s; border-radius: 2px; }
+QCheckBox { background: transparent; spacing: 8px; }
+QToolTip { background: %(panel)s; color: %(text)s; border: 1px solid %(line)s; }
+#bar { background: %(panel)s; border-bottom: 1px solid %(line)s; }
+#props { background: %(bg)s; border-bottom: 1px solid %(line)s; }
+#bar QToolButton, #props QToolButton { background: transparent; border: 1px solid transparent; border-radius: 8px; padding: 6px; }
+#bar QToolButton:hover, #props QToolButton:hover { background: %(hover)s; }
+#bar QToolButton:checked, #props QToolButton:checked { background: %(sel)s; border-color: %(accent)s; }
+#bar QToolButton:disabled { background: transparent; }
+#bar QToolButton::menu-button { border: none; width: 16px; }
+#bar QToolButton::menu-arrow { image: url("%(abajo)s"); width: 10px; height: 10px; }
+#bar QToolButton[label="true"] { padding: 6px 10px; font-size: 13px; }
+#sep { background: %(line)s; }
+#desk { background: %(side)s; border: none; }
+#thumbs { background: %(bg)s; border: none; border-right: 1px solid %(line)s; }
+#thumbs::item { color: %(dim)s; border-radius: 8px; padding: 6px; }
+#thumbs::item:selected { background: %(sel)s; color: %(text)s; }
+#thumbs::item:hover { background: %(hover)s; }
+#pagebox { max-width: 46px; padding: 4px 6px; }
+#welcome { background: %(bg)s; }
+#drop { border: 2px dashed %(line)s; border-radius: 16px; background: %(panel)s; }
+#recent { background: transparent; border: 1px solid transparent; text-align: left; padding: 8px 12px; border-radius: 8px; }
+#recent:hover { background: %(hover)s; } #recent:focus { border-color: %(accent)s; }
+#editor { background: rgba(255,255,255,235); color: black; border: 1.5px dashed %(accent)s; border-radius: 0; padding: 0; selection-background-color: %(accent)s; }
+#swatch { border: 1px solid %(line)s; border-radius: 6px; min-width: 22px; max-width: 22px; min-height: 22px; max-height: 22px; padding: 0; }
+""" % c

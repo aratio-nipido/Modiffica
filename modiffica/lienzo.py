@@ -1,0 +1,630 @@
+"""La zona central: las páginas una debajo de otra, y todo lo que se hace sobre ellas con el ratón."""
+import pymupdf
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSizeF, Qt, QTimer, Signal
+from PySide6.QtGui import QBrush, QColor, QCursor, QFont, QImage, QKeySequence, QPainter, QPen, QTextOption
+from PySide6.QtWidgets import QApplication, QStyle, QGraphicsItem, QGraphicsObject, QGraphicsRectItem, QGraphicsScene, QGraphicsView, QPlainTextEdit
+from . import documento as D
+from .idioma import tr
+
+PX = 96 / 72          # píxeles de pantalla por punto de PDF al 100 %
+GAP = 18              # separación entre páginas, en puntos
+HANDLE = 9            # tamaño del tirador para cambiar el tamaño, en píxeles
+ZOOM_MIN, ZOOM_MAX = .1, 6.0
+
+
+def to_q(r):
+    return QRectF(r.x0, r.y0, r.width, r.height)
+
+
+def to_f(q):
+    return pymupdf.Rect(q.left(), q.top(), q.right(), q.bottom())
+
+
+class PageItem(QGraphicsRectItem):
+    def __init__(self, key, w, h):
+        super().__init__(0, 0, w, h)
+        self.key, self.img, self.made = key, None, None
+        self.setPen(Qt.NoPen)
+        self.setBrush(Qt.white)
+        self.setZValue(0)
+
+    def paint(self, p, opt, widget=None):
+        r = self.rect()
+        p.fillRect(r.translated(1.5, 2.5), QColor(0, 0, 0, 60))
+        p.fillRect(r, Qt.white)
+        if self.img is not None:
+            p.setRenderHint(QPainter.SmoothPixmapTransform)
+            p.drawImage(r, self.img)
+
+
+class ObjItem(QGraphicsObject):
+    """Un texto o una imagen añadidos: se pueden seleccionar, mover y cambiar de tamaño."""
+
+    def __init__(self, canvas, oid):
+        super().__init__()
+        self.canvas, self.oid, self.size, self.img, self.made = canvas, oid, QSizeF(10, 10), None, None
+        self.resizing, self.start = False, None
+        self.setFlags(QGraphicsItem.ItemIsSelectable | QGraphicsItem.ItemIsMovable | QGraphicsItem.ItemSendsGeometryChanges)
+        self.setAcceptHoverEvents(True)
+        self.setZValue(2)
+
+    def handle_len(self):
+        return HANDLE / max(.01, self.canvas.scale_px())
+
+    def boundingRect(self):
+        h = self.handle_len()
+        return QRectF(-2, -2, self.size.width() + h + 4, self.size.height() + h + 4)
+
+    def rect(self):
+        return QRectF(0, 0, self.size.width(), self.size.height())
+
+    def handle_rect(self):
+        h = self.handle_len()
+        return QRectF(self.size.width() - h / 2, self.size.height() - h / 2, h, h)
+
+    def paint(self, p, opt, widget=None):
+        if self.img is not None:
+            p.setRenderHint(QPainter.SmoothPixmapTransform)
+            p.drawImage(self.rect(), self.img)
+        hover = bool(opt.state & QStyle.State_MouseOver)
+        if self.isSelected() or hover:
+            pen = QPen(QColor(self.canvas.accent), 0, Qt.DashLine if not self.isSelected() else Qt.SolidLine)
+            pen.setCosmetic(True)
+            pen.setWidthF(1.5)
+            p.setPen(pen)
+            p.setBrush(Qt.NoBrush)
+            p.drawRect(self.rect())
+        if self.isSelected():
+            p.setBrush(QColor(self.canvas.accent))
+            p.setPen(QPen(Qt.white, 0))
+            p.drawRect(self.handle_rect())
+
+    def hoverMoveEvent(self, e):
+        self.setCursor(Qt.SizeFDiagCursor if self.isSelected() and self.handle_rect().contains(e.pos()) else Qt.SizeAllCursor)
+
+    def mousePressEvent(self, e):
+        self.start = (QPointF(self.pos()), QSizeF(self.size))
+        if e.button() == Qt.LeftButton and self.isSelected() and self.handle_rect().contains(e.pos()):
+            self.resizing = True
+            e.accept()
+            return
+        super().mousePressEvent(e)
+
+    def mouseMoveEvent(self, e):
+        if self.resizing:
+            self.prepareGeometryChange()
+            p = e.pos()
+            o = self.canvas.obj(self.oid)
+            if o and o["kind"] == "imagen" and not e.modifiers() & Qt.ShiftModifier:
+                # Las imágenes mantienen su forma (Mayús para deformarlas).
+                ratio = self.start[1].height() / max(1, self.start[1].width())
+                w = max(8, p.x())
+                self.size = QSizeF(w, w * ratio)
+            else:
+                self.size = QSizeF(max(20, p.x()), max(8, p.y()))
+            self.update()
+            return
+        super().mouseMoveEvent(e)
+
+    def mouseReleaseEvent(self, e):
+        was = self.resizing
+        self.resizing = False
+        super().mouseReleaseEvent(e)
+        if self.start and (was or self.pos() != self.start[0]):
+            self.canvas.moved(self)
+        self.start = None
+
+    def mouseDoubleClickEvent(self, e):
+        o = self.canvas.obj(self.oid)
+        if o and o["kind"] == "texto":
+            self.canvas.edit_item(self)
+        else:
+            super().mouseDoubleClickEvent(e)
+
+    def itemChange(self, change, value):
+        if change == QGraphicsItem.ItemSelectedHasChanged:
+            QTimer.singleShot(0, self.canvas.selection_changed)
+        return super().itemChange(change, value)
+
+
+class Editor(QPlainTextEdit):
+    """Caja donde se escribe. Se coloca encima de la página mientras se edita un texto."""
+    done = Signal(bool)
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setObjectName("editor")
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setWordWrapMode(QTextOption.WrapAtWordBoundaryOrAnywhere)
+        self.document().setDocumentMargin(0)
+        self.textChanged.connect(self.grow)
+        self.base_h = 20
+
+    def grow(self):
+        h = int(self.document().size().height() * self.fontMetrics().lineSpacing()) + 6
+        self.setFixedHeight(max(self.base_h, h))
+
+    def keyPressEvent(self, e):
+        if e.key() == Qt.Key_Escape or e.key() in (Qt.Key_Return, Qt.Key_Enter) and e.modifiers() & Qt.ControlModifier:
+            self.done.emit(True)
+            return
+        super().keyPressEvent(e)
+
+    def focusOutEvent(self, e):
+        super().focusOutEvent(e)
+        if e.reason() != Qt.PopupFocusReason:
+            self.done.emit(True)
+
+
+class Canvas(QGraphicsView):
+    page_changed = Signal(int)
+    selected = Signal(object)          # el objeto seleccionado (dict) o None
+    zoom_changed = Signal(float)
+    tool_done = Signal()
+    say = Signal(str)
+
+    def __init__(self, win):
+        super().__init__()
+        self.win, self.doc, self.items, self.zoom, self.fit = win, None, {}, 1.0, True
+        self.tool, self.accent, self.current = "cursor", "#F0A53A", -1
+        self.editing, self.hover_line, self.lines_cache = None, None, {}
+        self.setObjectName("desk")
+        self.setScene(QGraphicsScene(self))
+        self.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
+        self.setViewportUpdateMode(QGraphicsView.SmartViewportUpdate)
+        self.setTransformationAnchor(QGraphicsView.NoAnchor)
+        self.setDragMode(QGraphicsView.NoDrag)
+        self.setMouseTracking(True)
+        self.setAcceptDrops(False)
+        self.highlight = None
+        self.timer = QTimer(self, singleShot=True, interval=40, timeout=self.render_visible)
+        self.verticalScrollBar().valueChanged.connect(self.scrolled)
+        self.horizontalScrollBar().valueChanged.connect(self.scrolled)
+
+    # ---------- utilidades ----------
+    def scale_px(self):
+        return self.zoom * PX
+
+    def obj(self, oid):
+        return self.doc.find_obj(oid)[1] if self.doc else None
+
+    def page_of(self, item):
+        return item.parentItem()
+
+    def set_colors(self, colors):
+        self.accent = colors["accent"]
+        self.setBackgroundBrush(QColor(colors["side"]))
+        self.viewport().update()
+
+    # ---------- documento ----------
+    def set_doc(self, doc):
+        self.finish_edit()
+        self.doc = doc
+        self.lines_cache.clear()
+        self.current = -1
+        self.rebuild()
+        if doc:
+            QTimer.singleShot(0, lambda: self.go_to(0))
+
+    def rebuild(self):
+        keep = self.current_index()
+        self.finish_edit(commit=False)
+        sc = self.scene()
+        sc.clear()
+        self.items, self.highlight, self.hover_line = {}, None, None
+        if not self.doc:
+            return
+        sizes = [(e["key"], *self.doc.size(e["key"])) for e in self.doc.pages]
+        maxw = max(w for _k, w, _h in sizes)
+        y = GAP
+        for key, w, h in sizes:
+            it = PageItem(key, w, h)
+            it.setPos((maxw - w) / 2, y)
+            sc.addItem(it)
+            self.items[key] = it
+            y += h + GAP
+        sc.setSceneRect(-GAP * 2, 0, maxw + GAP * 4, y)
+        self.refresh_objects()
+        if self.fit:
+            self.fit_width()
+        else:
+            self.apply_zoom()
+        if keep >= 0:
+            self.go_to(min(keep, len(sizes) - 1))
+        self.timer.start()
+
+    def refresh_objects(self):
+        """Pone en pantalla los textos e imágenes añadidos tal como están en el documento."""
+        if not self.doc:
+            return
+        sel = {i.oid for i in self.scene().selectedItems() if isinstance(i, ObjItem)}
+        for key, page in self.items.items():
+            want = {o["id"]: o for o in self.doc.objects(key)}
+            have = {c.oid: c for c in page.childItems() if isinstance(c, ObjItem)}
+            for oid, c in have.items():
+                if oid not in want:
+                    self.scene().removeItem(c)
+            pg = self.doc.page(key)
+            for oid, o in want.items():
+                c = have.get(oid)
+                if c is None:
+                    c = ObjItem(self, oid)
+                    c.setParentItem(page)
+                d = pymupdf.Rect(o["rect"]) * pg.rotation_matrix
+                c.prepareGeometryChange()
+                c.setPos(d.x0, d.y0)
+                c.size = QSizeF(d.width, d.height)
+                c.setSelected(oid in sel)
+                c.update()
+        self.timer.start()
+
+    def changed(self, what):
+        if what == "paginas":
+            self.lines_cache.clear()
+            self.rebuild()
+        elif what == "objetos":
+            self.refresh_objects()
+
+    # ---------- dibujar ----------
+    def visible_pages(self, margin=1.0):
+        r = self.mapToScene(self.viewport().rect()).boundingRect()
+        r.adjust(0, -r.height() * margin, 0, r.height() * margin)
+        return [it for it in self.items.values() if it.sceneBoundingRect().intersects(r)]
+
+    def render_visible(self):
+        if not self.doc:
+            return
+        dpr = self.devicePixelRatioF()
+        s = self.scale_px() * dpr
+        near = self.visible_pages()
+        now = set(id(i) for i in self.visible_pages(0))
+        todo = sorted(near, key=lambda i: id(i) not in now)
+        done = 0
+        for it in todo:
+            want = (round(s, 3), self.doc.version, self.doc.entry(it.key)["rot"])
+            if it.made != want:
+                it.img, it.made = D.render_page(self.doc.page(it.key), s), want
+                it.update()
+                done += 1
+            pg_rot = self.doc.entry(it.key)["rot"]
+            for c in it.childItems():
+                if isinstance(c, ObjItem):
+                    o = self.obj(c.oid)
+                    if not o:
+                        continue
+                    want_o = (round(s, 3), pg_rot, tuple((k, v) for k, v in o.items() if k != "data"), id(o.get("data")))
+                    if c.made != want_o:
+                        c.img, c.made = D.render_obj(o, pg_rot, s), want_o
+                        c.update()
+                        done += 1
+            if done >= 4:                   # poco a poco, para que la ventana no se congele en PDFs grandes
+                self.timer.start(1)
+                return
+        keep = set(id(i) for i in near)
+        for it in self.items.values():      # libera memoria de páginas lejanas
+            if id(it) not in keep and it.img is not None:
+                it.img, it.made = None, None
+
+    def drawBackground(self, p, rect):
+        p.fillRect(rect, self.backgroundBrush())
+
+    # ---------- zoom y desplazamiento ----------
+    def apply_zoom(self, anchor=None):
+        anchor_scene = self.mapToScene(anchor) if anchor is not None else None
+        center = self.mapToScene(self.viewport().rect().center())
+        self.setTransform(self.transform().fromScale(self.scale_px(), self.scale_px()))
+        if anchor_scene is not None:
+            now = self.mapToScene(anchor)
+            self.translate_view(anchor_scene - now)
+        else:
+            self.centerOn(center)
+        self.place_editor()
+        self.zoom_changed.emit(self.zoom)
+        self.timer.start()
+
+    def translate_view(self, d):
+        s = self.scale_px()
+        self.horizontalScrollBar().setValue(int(self.horizontalScrollBar().value() + d.x() * s))
+        self.verticalScrollBar().setValue(int(self.verticalScrollBar().value() + d.y() * s))
+
+    def set_zoom(self, z, anchor=None):
+        self.finish_edit()
+        self.fit = False
+        self.zoom = max(ZOOM_MIN, min(ZOOM_MAX, z))
+        self.apply_zoom(anchor)
+
+    def step_zoom(self, up, anchor=None):
+        steps = [.25, .33, .5, .67, .75, .9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5, 6]
+        z = self.zoom
+        nxt = next((s for s in steps if s > z + .001), steps[-1]) if up else next((s for s in reversed(steps) if s < z - .001), steps[0])
+        self.set_zoom(nxt, anchor)
+
+    def fit_width(self):
+        if not self.items:
+            return
+        self.fit = True
+        total = self.scene().sceneRect().width()
+        avail = self.viewport().width() - 4
+        if self.verticalScrollBar().isHidden() and self.scene().sceneRect().height() * avail / total > self.viewport().height():
+            avail -= self.verticalScrollBar().sizeHint().width()       # va a salir la barra de desplazamiento
+        self.zoom = max(ZOOM_MIN, min(ZOOM_MAX, avail / (total * PX)))
+        self.apply_zoom()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        if self.fit and self.items:
+            idx = self.current_index()
+            self.fit_width()
+            if idx >= 0:
+                self.go_to(idx, keep_offset=True)
+
+    def wheelEvent(self, e):
+        if e.modifiers() & Qt.ControlModifier:
+            self.step_zoom(e.angleDelta().y() > 0, e.position().toPoint())
+            return
+        super().wheelEvent(e)
+
+    def scrolled(self):
+        self.place_editor()
+        self.timer.start()
+        idx = self.current_index()
+        if idx != self.current and idx >= 0:
+            self.current = idx
+            self.page_changed.emit(idx)
+
+    def current_index(self):
+        if not self.doc or not self.items:
+            return -1
+        c = self.mapToScene(self.viewport().rect().center()).y()
+        best, dist = 0, None
+        for i, e in enumerate(self.doc.pages):
+            it = self.items.get(e["key"])
+            if not it:
+                continue
+            r = it.sceneBoundingRect()
+            d = 0 if r.top() <= c <= r.bottom() + GAP else min(abs(r.top() - c), abs(r.bottom() - c))
+            if dist is None or d < dist:
+                best, dist = i, d
+                if d == 0:
+                    break
+        return best
+
+    def go_to(self, idx, keep_offset=False):
+        if not self.doc or not 0 <= idx < len(self.doc.pages):
+            return
+        it = self.items[self.doc.pages[idx]["key"]]
+        top = it.sceneBoundingRect().top() - GAP / 2
+        self.verticalScrollBar().setValue(int(self.mapFromScene(QPointF(0, top)).y() + self.verticalScrollBar().value()))
+        self.current = idx
+        self.page_changed.emit(idx)
+
+    def current_key(self):
+        i = self.current_index()
+        return self.doc.pages[i]["key"] if i >= 0 else None
+
+    # ---------- selección ----------
+    def selected_items(self):
+        return [i for i in self.scene().selectedItems() if isinstance(i, ObjItem)]
+
+    def selection_changed(self):
+        sel = self.selected_items()
+        self.selected.emit(self.obj(sel[0].oid) if len(sel) == 1 else None)
+
+    def select(self, oid):
+        self.scene().clearSelection()
+        for page in self.items.values():
+            for c in page.childItems():
+                if isinstance(c, ObjItem) and c.oid == oid:
+                    c.setSelected(True)
+                    return c
+
+    def delete_selected(self):
+        sel = self.selected_items()
+        if not sel:
+            return False
+        self.doc.begin()
+        for it in sel:
+            self.doc.remove(it.oid, record=False)
+        return True
+
+    def moved(self, item):
+        """Al soltar tras mover o cambiar el tamaño: se apunta en el documento."""
+        page = self.page_of(item)
+        pg = self.doc.page(page.key)
+        d = to_f(QRectF(item.pos(), item.size))
+        u = d * pg.derotation_matrix
+        self.doc.update(item.oid, rect=[u.x0, u.y0, u.x1, u.y1])
+
+    # ---------- ratón ----------
+    def page_at(self, scene_pt):
+        for it in self.items.values():
+            if it.sceneBoundingRect().contains(scene_pt):
+                return it
+        return None
+
+    def line_at(self, page, scene_pt):
+        key = (page.key, self.doc.version, self.doc.entry(page.key)["rot"])
+        if key not in self.lines_cache:
+            self.lines_cache[key] = self.doc.lines(page.key)
+        pg = self.doc.page(page.key)
+        local = page.mapFromScene(scene_pt)
+        u = pymupdf.Point(local.x(), local.y()) * pg.derotation_matrix
+        for ln in self.lines_cache[key]:
+            if pymupdf.Rect(ln["rect"]).contains(u):
+                return ln, to_q(pymupdf.Rect(ln["rect"]) * pg.rotation_matrix)
+        return None, None
+
+    def show_highlight(self, page, qrect):
+        if self.highlight is None or self.highlight.scene() is None:
+            self.highlight = QGraphicsRectItem()
+            self.highlight.setZValue(1)
+            self.scene().addItem(self.highlight)
+        c = QColor(self.accent)
+        pen = QPen(c, 0)
+        pen.setCosmetic(True)
+        self.highlight.setPen(pen)
+        c.setAlpha(45)
+        self.highlight.setBrush(c)
+        self.highlight.setParentItem(page)
+        self.highlight.setRect(qrect.adjusted(-1.5, -1.5, 1.5, 1.5))
+        self.highlight.show()
+
+    def hide_highlight(self):
+        if self.highlight is not None and self.highlight.scene() is not None:
+            self.highlight.hide()
+
+    def mouseMoveEvent(self, e):
+        super().mouseMoveEvent(e)
+        if not self.doc or e.buttons():
+            return
+        sp = self.mapToScene(e.position().toPoint())
+        under = self.itemAt(e.position().toPoint())
+        if self.tool == "cambiar" and not isinstance(under, ObjItem):
+            page = self.page_at(sp)
+            ln, q = self.line_at(page, sp) if page else (None, None)
+            if ln:
+                self.show_highlight(page, q)
+                self.viewport().setCursor(Qt.IBeamCursor)
+                return
+            self.hide_highlight()
+            self.viewport().setCursor(Qt.ArrowCursor)
+        elif self.tool == "texto" and not isinstance(under, ObjItem):
+            self.viewport().setCursor(Qt.IBeamCursor if self.page_at(sp) else Qt.ArrowCursor)
+        elif not isinstance(under, ObjItem):
+            self.viewport().setCursor(Qt.ArrowCursor)
+
+    def mousePressEvent(self, e):
+        if self.editing:
+            self.finish_edit()
+        if not self.doc or e.button() != Qt.LeftButton:
+            return super().mousePressEvent(e)
+        pos = e.position().toPoint()
+        sp = self.mapToScene(pos)
+        under = self.itemAt(pos)
+        if isinstance(under, ObjItem):
+            if self.tool == "texto" and self.obj(under.oid)["kind"] == "texto":
+                self.scene().clearSelection()
+                under.setSelected(True)
+                return self.edit_item(under)
+            return super().mousePressEvent(e)
+        page = self.page_at(sp)
+        if self.tool == "texto" and page:
+            self.scene().clearSelection()
+            return self.new_text(page, page.mapFromScene(sp))
+        if self.tool == "cambiar" and page:
+            ln, _q = self.line_at(page, sp)
+            if ln:
+                self.hide_highlight()
+                o = self.doc.take_line(page.key, ln)
+                self.lines_cache.clear()
+                self.render_visible()
+                it = self.select(o["id"])
+                if it:
+                    self.edit_item(it, fresh=True)
+                return
+            self.say.emit(tr('Pasa el ratón por encima de un texto del PDF y haz clic para cambiarlo.'))
+        super().mousePressEvent(e)
+
+    def keyPressEvent(self, e):
+        if e.key() in (Qt.Key_Delete, Qt.Key_Backspace) and self.delete_selected():
+            return
+        if e.key() == Qt.Key_Escape:
+            self.scene().clearSelection()
+            self.tool_done.emit()
+            return
+        if e.matches(QKeySequence.Paste) and self.paste():
+            return
+        super().keyPressEvent(e)
+
+    def paste(self):
+        img = QApplication.clipboard().image()
+        if img.isNull() or not self.doc:
+            return False
+        self.win.insert_image_data(img)
+        return True
+
+    # ---------- textos ----------
+    def style_defaults(self):
+        s = self.win.s
+        return dict(font=s["fuente"], size=float(s["tamano"]), color=s["color"], bold=s["negrita"], italic=s["cursiva"], align=s["alinear"])
+
+    def new_text(self, page, local):
+        """Empieza a escribir un texto nuevo donde se ha hecho clic."""
+        pr = page.rect()
+        st = self.style_defaults()
+        x = max(0, min(local.x(), pr.right() - 40))
+        y = max(0, min(local.y() - st["size"] * .6, pr.bottom() - st["size"]))
+        w = max(60, min(260, pr.right() - x - 8))
+        self.open_editor(page, None, QRectF(x, y, w, st["size"] * 1.3), dict(kind="texto", text="", rot=self.doc.entry(page.key)["rot"], **st))
+
+    def edit_item(self, item, fresh=False):
+        o = self.obj(item.oid)
+        if not o:
+            return
+        item.hide()
+        self.open_editor(self.page_of(item), item, QRectF(item.pos(), item.size), dict(o), fresh)
+
+    def open_editor(self, page, item, rect, o, fresh=False):
+        self.finish_edit()
+        ed = Editor(self.viewport())
+        # La hoja de estilo general fija el tamaño de letra de todo: aquí se cambia también con estilo.
+        px = max(6, round(o["size"] * self.scale_px()))
+        ed.setStyleSheet(f"color: {o['color']}; font-family: '{o['font']}'; font-size: {px}px; "
+                         f"font-weight: {700 if o['bold'] else 400}; font-style: {'italic' if o['italic'] else 'normal'};")
+        ed.setPlainText(o["text"])
+        al = {0: Qt.AlignLeft, 1: Qt.AlignHCenter, 2: Qt.AlignRight}.get(o["align"], Qt.AlignLeft)
+        doc_opt = ed.document().defaultTextOption()
+        doc_opt.setAlignment(al)
+        ed.document().setDefaultTextOption(doc_opt)
+        self.editing = dict(editor=ed, page=page, item=item, rect=rect, o=o, fresh=fresh)
+        self.place_editor()
+        ed.show()
+        ed.setFocus()
+        cur = ed.textCursor()
+        cur.movePosition(cur.MoveOperation.End)
+        ed.setTextCursor(cur)
+        ed.done.connect(lambda _c: QTimer.singleShot(0, self.finish_edit))
+        ed.grow()
+
+    def place_editor(self):
+        if not self.editing:
+            return
+        ed, page, rect = self.editing["editor"], self.editing["page"], self.editing["rect"]
+        tl = self.mapFromScene(page.mapToScene(rect.topLeft()))
+        w = max(40, round(rect.width() * self.scale_px()))
+        ed.base_h = max(16, round(rect.height() * self.scale_px()))
+        ed.setGeometry(tl.x(), tl.y(), w + 4, max(ed.base_h, ed.height()))
+        ed.grow()
+
+    def finish_edit(self, commit=True):
+        ed_info, self.editing = self.editing, None
+        if not ed_info:
+            return
+        ed, page, item, rect, o = ed_info["editor"], ed_info["page"], ed_info["item"], ed_info["rect"], ed_info["o"]
+        text = ed.toPlainText().rstrip()
+        ed.hide()
+        ed.deleteLater()
+        if item is not None and item.scene() is not None:
+            item.show()
+        if not commit or not self.doc:
+            return
+        if item is None:                           # texto nuevo
+            if not text.strip():
+                return
+            pg = self.doc.page(page.key)
+            u = to_f(rect) * pg.derotation_matrix
+            o.update(text=text, rect=[u.x0, u.y0, u.x1, u.y1])
+            D.fit_text(o)
+            new = self.doc.add(page.key, o)
+            self.select(new["id"])
+            self.tool_done.emit()
+            return
+        cur = self.obj(item.oid)
+        if not cur:
+            return
+        if not text.strip():
+            self.doc.remove(item.oid, record=not ed_info["fresh"])
+        elif text != cur["text"]:
+            self.doc.update(item.oid, record=not ed_info["fresh"], text=text)
+        self.select(item.oid)

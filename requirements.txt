@@ -1,0 +1,4 @@
+# Versiones fijas: si cambian, hay que subir RUNTIME en modiffica/core.py (pide el instalador completo).
+PySide6-Essentials==6.12.1
+# PyMuPDF se instala sin sus extras (--no-deps): Modiffica no usa su parte de IA ni de tablas.
+pymupdf==2.3

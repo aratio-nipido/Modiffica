@@ -1,0 +1,128 @@
+"""Datos comunes de Modiffica: versión, carpetas, ajustes y fuentes."""
+import json, os, re, sys
+from pathlib import Path
+from . import idioma
+from .idioma import tr
+
+APP = "Modiffica"
+BRAND = "TallerAdam"
+VERSION = "1.0"
+REPO = "aratio-nipido/Modiffica"   # donde se publican las versiones
+RUNTIME = 1                        # sube solo cuando cambian Python, Qt o PyMuPDF: entonces hace falta el instalador completo
+DEVELOPER = "Adam"
+WIN = sys.platform == "win32"
+ROOT = Path(__file__).resolve().parent.parent
+DATA = idioma.DATA
+DATA.mkdir(parents=True, exist_ok=True)
+
+DEFAULTS = {
+    "tema": "oscuro", "accent": "mango", "idioma": "auto", "updates": True, "skip_version": "",
+    "recientes": [], "carpeta": "", "zoom": "ancho",
+    "fuente": "Arial", "tamano": 14, "color": "#000000", "negrita": False, "cursiva": False, "alinear": 0,
+}
+CHOICES = {"tema": ("claro", "oscuro"), "idioma": tuple(k for k, _n in idioma.LANGS), "alinear": (0, 1, 2)}
+LIMITS = {"tamano": (4, 200)}
+
+
+def clean(saved):
+    """Se queda solo con los ajustes conocidos y con valores válidos."""
+    out = {}
+    for k, v in (saved.items() if isinstance(saved, dict) else ()):
+        if k not in DEFAULTS or type(v) is not type(DEFAULTS[k]):
+            continue
+        if k in LIMITS and not LIMITS[k][0] <= v <= LIMITS[k][1] or k in CHOICES and v not in CHOICES[k]:
+            continue
+        if isinstance(v, list) and not all(isinstance(x, str) for x in v):
+            continue
+        if k == "color" and not re.fullmatch(r"#[0-9a-fA-F]{6}", v):
+            continue
+        out[k] = v
+    return out
+
+
+class Settings(dict):
+    def __init__(self):
+        super().__init__(json.loads(json.dumps(DEFAULTS)))
+        self.path = DATA / "ajustes.json"
+        try:
+            self.update(clean(json.loads(self.path.read_text("utf-8"))))
+        except (OSError, ValueError):
+            pass
+
+    def put(self, key, value):
+        self[key] = value
+        try:
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(dict(self), ensure_ascii=False, indent=1), "utf-8")
+            tmp.replace(self.path)
+        except OSError:
+            pass
+
+    def add_recent(self, path):
+        rec = [p for p in self["recientes"] if os.path.normcase(p) != os.path.normcase(path)]
+        self.put("recientes", [path, *rec][:8])
+
+
+# ---------- fuentes ----------
+# Se guardan dentro del PDF (solo las letras usadas), así se ve igual en cualquier ordenador.
+# Archivos de Windows: normal, negrita, cursiva, negrita cursiva. Si faltan, se usa una parecida.
+FONTS = {
+    "Arial": (("arial.ttf", "arialbd.ttf", "ariali.ttf", "arialbi.ttf"), "sans"),
+    "Calibri": (("calibri.ttf", "calibrib.ttf", "calibrii.ttf", "calibriz.ttf"), "sans"),
+    "Segoe UI": (("segoeui.ttf", "segoeuib.ttf", "segoeuii.ttf", "segoeuiz.ttf"), "sans"),
+    "Verdana": (("verdana.ttf", "verdanab.ttf", "verdanai.ttf", "verdanaz.ttf"), "sans"),
+    "Times New Roman": (("times.ttf", "timesbd.ttf", "timesi.ttf", "timesbi.ttf"), "serif"),
+    "Georgia": (("georgia.ttf", "georgiab.ttf", "georgiai.ttf", "georgiaz.ttf"), "serif"),
+    "Courier New": (("cour.ttf", "courbd.ttf", "couri.ttf", "courbi.ttf"), "mono"),
+}
+# Sustitutas en Linux (para probar) y, como último recurso, las 14 de serie de PDF (sin €, comillas tipográficas…).
+_SUBST = {
+    "sans": ("LiberationSans-Regular.ttf", "LiberationSans-Bold.ttf", "LiberationSans-Italic.ttf", "LiberationSans-BoldItalic.ttf"),
+    "serif": ("LiberationSerif-Regular.ttf", "LiberationSerif-Bold.ttf", "LiberationSerif-Italic.ttf", "LiberationSerif-BoldItalic.ttf"),
+    "mono": ("LiberationMono-Regular.ttf", "LiberationMono-Bold.ttf", "LiberationMono-Italic.ttf", "LiberationMono-BoldItalic.ttf"),
+}
+_BASE14 = {"sans": ("helv", "hebo", "heit", "hebi"), "serif": ("tiro", "tibo", "tiit", "tibi"), "mono": ("cour", "cobo", "coit", "cobi")}
+
+
+def _font_dirs():
+    if WIN:
+        win = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
+        return [win, Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "Windows" / "Fonts"]
+    return [Path("/usr/share/fonts/truetype/liberation"), Path("/usr/share/fonts/truetype/liberation2"), Path.home() / ".fonts"]
+
+
+_found = {}
+
+
+def font_file(family, bold=False, italic=False):
+    """(nombre interno, archivo o None) para insertar texto con PyMuPDF."""
+    files, kind = FONTS.get(family, FONTS["Arial"])
+    idx = (1 if bold else 0) + (2 if italic else 0)    # mismo orden que en FONTS
+    key = family, idx
+    if key not in _found:
+        hit = None
+        for name in (files[idx], _SUBST[kind][idx]):
+            for d in _font_dirs():
+                if (d / name).is_file():
+                    hit = d / name
+                    break
+            if hit:
+                break
+        _found[key] = hit
+    hit = _found[key]
+    if hit:
+        return "M" + re.sub(r"\W", "", hit.stem)[:20], str(hit)
+    return _BASE14[kind][idx], None
+
+
+def guess_family(fontname, flags):
+    """La fuente de la lista más parecida a la que trae el PDF."""
+    n = (fontname or "").lower()
+    for fam in FONTS:
+        if fam.lower().replace(" ", "") in n.replace(" ", ""):
+            return fam
+    if "courier" in n or "mono" in n or flags & 8:
+        return "Courier New"
+    if "times" in n or "serif" in n and "sans" not in n or flags & 4:
+        return "Times New Roman"
+    return "Arial"

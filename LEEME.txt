@@ -1,0 +1,22 @@
+MODIFFICA — editor de PDF de TallerAdam
+=======================================
+
+Qué hace (versión 1.0)
+- Abrir y ver cualquier PDF, con miniaturas de las páginas y zoom.
+- Añadir texto donde quieras: letra, tamaño, color, negrita, cursiva y alineación.
+- Cambiar un texto que ya trae el PDF: herramienta «Cambiar texto» y clic encima.
+- Insertar imágenes (PNG, JPG…), moverlas y cambiarles el tamaño. También pegar con Ctrl+V.
+- Girar, borrar y reordenar páginas (arrastrando las miniaturas).
+- Deshacer y rehacer (Ctrl+Z / Ctrl+Y), Guardar y Guardar como.
+
+Atajos
+- Ctrl+O abrir · Ctrl+S guardar · Ctrl+Mayús+S guardar como
+- T añadir texto · E cambiar texto · I imagen · Esc seleccionar
+- Supr borrar lo seleccionado · Ctrl+rueda del ratón para el zoom
+
+Bueno saber
+- Al cambiar un texto del PDF, se sustituye por una de las fuentes de la lista
+  (Arial, Times New Roman…) lo más parecida posible a la original.
+- Los textos e imágenes añadidos se pueden mover y cambiar hasta que guardas.
+- Modiffica es software libre (licencia AGPL-3.0) y usa PyMuPDF (AGPL-3.0) y Qt (LGPL-3.0).
+  Código: https://github.com/aratio-nipido/Modiffica
