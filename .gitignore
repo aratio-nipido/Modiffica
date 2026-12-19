@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+build/
+dist/
+*.spec
+# Paquetes generados (se adjuntan a cada versión en Releases)
+*.exe
+Modiffica-actualizacion.zip
+modiffica.nueva/
+modiffica.anterior/
+modiffica.fallida/

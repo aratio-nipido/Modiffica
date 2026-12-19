@@ -1,0 +1,86 @@
+# Crea el instalador (Instalar-Modiffica.exe) y la actualización pequeña (Modiffica-actualizacion.zip).
+# - En cada cambio subido: quedan para descargar en la pestaña Actions (apartado "Artifacts").
+# - Al publicar una versión en Releases: se adjuntan solos a esa versión.
+name: Compilar Modiffica
+
+on:
+  push:
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+env:
+  PYTHON_EMBED: "3.12.10"
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Preparar la carpeta del programa
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $app = "build\Modiffica"
+          New-Item -ItemType Directory -Force "$app\python" | Out-Null
+          # Python "embebido": pequeño y solo para Modiffica, no toca otros Python del usuario.
+          Invoke-WebRequest "https://www.python.org/ftp/python/$env:PYTHON_EMBED/python-$env:PYTHON_EMBED-embed-amd64.zip" -OutFile py.zip
+          Expand-Archive py.zip -DestinationPath "$app\python"
+          $pth = Get-ChildItem "$app\python\python3*._pth" | Select-Object -First 1
+          (Get-Content $pth) -replace '^#\s*import site', 'import site' | Set-Content $pth
+          Add-Content $pth "Lib\site-packages"
+          $site = "$app\python\Lib\site-packages"
+          $req = Get-Content requirements.txt | Where-Object { $_ -match '^\s*[A-Za-z]' }
+          $pyside = $req | Where-Object { $_ -match '^PySide6' }
+          $mupdf = $req | Where-Object { $_ -match '^pymupdf' }
+          python -m pip install --upgrade pip
+          python -m pip install --only-binary=:all: --target $site $pyside
+          python -m pip install --only-binary=:all: --no-deps --target $site $mupdf
+          # Lo que Modiffica no usa (herramientas de Qt para programadores, IA de PyMuPDF).
+          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue "$site\pymupdf\layout", "$site\PySide6\qml", "$site\PySide6\examples", "$site\bin"
+          Get-ChildItem "$site\PySide6" -Include "designer.exe","linguist.exe","assistant.exe","lupdate.exe","lrelease.exe","qmlls.exe","*.pyi" -Recurse | Remove-Item -Force
+          Get-ChildItem "$site\PySide6\translations" -File | Where-Object { $_.Name -notmatch '^qtbase_(es|en)\.qm$' } | Remove-Item -Force
+          Copy-Item -Recurse modiffica "$app\modiffica"
+          Get-ChildItem "$app\modiffica" -Recurse -Include "__pycache__" | Remove-Item -Recurse -Force
+          Copy-Item Modiffica.pyw, modiffica.ico, LICENSE, LEEME.txt "$app"
+
+      - name: Comprobar que arranca
+        shell: pwsh
+        run: |
+          $env:QT_QPA_PLATFORM = "offscreen"
+          $env:MODIFFICA_DATA = "$env:RUNNER_TEMP\datos"
+          build\Modiffica\python\python.exe -s -c "import sys; sys.path.insert(0, r'build\Modiffica'); import pymupdf; from PySide6.QtWidgets import QApplication; app = QApplication([]); from modiffica import ui; w = ui.Window(); print('OK', pymupdf.version)"
+
+      - name: Crear el instalador
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = (Select-String -Path modiffica\core.py -Pattern '^VERSION = "(.+)"').Matches[0].Groups[1].Value
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc "/DAppVersion=$version" instalador\modiffica.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python herramientas\hacer_paquete.py
+          Move-Item Modiffica-actualizacion.zip dist\
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Modiffica-windows
+          path: dist\*
+          retention-days: 30
+
+      - name: Adjuntar a la versión publicada
+        if: github.event_name == 'release'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" dist\Instalar-Modiffica.exe dist\Modiffica-actualizacion.zip --clobber --repo "${{ github.repository }}"

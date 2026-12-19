@@ -1,1 +1,34 @@
 # Modiffica
+
+Editor de PDF gratuito para Windows 10/11, de la familia **TallerAdam** (como [Atrapa](https://github.com/aratio-nipido/Atrapa)).
+
+**Versión 1.0: editar.** Abre un PDF y:
+
+- añade texto donde quieras (fuente, tamaño, color, negrita, cursiva, alineación);
+- cambia los textos que ya trae el PDF;
+- inserta imágenes, muévelas y cámbiales el tamaño;
+- gira, borra y reordena páginas;
+- deshaz/rehaz y guarda.
+
+Más adelante: combinar, firmar y escanear.
+
+## Instalar
+
+Descarga `Instalar-Modiffica.exe` de la última versión en [Releases](https://github.com/aratio-nipido/Modiffica/releases).
+Se instala solo para tu usuario (no pide permisos de administrador) y se actualiza sola.
+
+## Para desarrolladores
+
+```
+pip install PySide6-Essentials==6.12.1
+pip install --no-deps pymupdf==2.3
+python Modiffica.pyw
+```
+
+- `modiffica/` es el código (Python + PySide6). `documento.py` guarda el PDF y sus cambios; `lienzo.py` es la zona de las páginas; `ui.py` la ventana.
+- `instalador/` y `.github/workflows/compilar.yml` crean el instalador en GitHub Actions (Windows).
+- `herramientas/hacer_paquete.py` crea `Modiffica-actualizacion.zip` (actualización pequeña, solo código).
+
+## Licencia
+
+[AGPL-3.0](LICENSE). Modiffica usa [PyMuPDF](https://github.com/pymupdf/PyMuPDF) (AGPL-3.0) y Qt/PySide6 (LGPL-3.0).
