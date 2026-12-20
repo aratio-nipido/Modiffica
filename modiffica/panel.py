@@ -4,7 +4,7 @@ from PySide6.QtWidgets import QHBoxLayout, QToolButton, QVBoxLayout, QWidget
 from .idioma import tr
 from .piezas import label
 
-PANEL_W = 248
+PANEL_W = 272
 
 
 def section(text):
@@ -50,6 +50,8 @@ def build_panel(win):
         "cambiar": item("cambiar", tr('Cambiar texto'), lambda: win.set_tool("cambiar"), True, "E", tr('Cambiar un texto que ya trae el PDF')),
     }
     win.pn_image = item("imagen", tr('Imagen'), win.insert_image, key="I", tip=tr('Insertar una imagen'))
+    win.pn_header = item("encabezado", tr('Encabezado y pie de página'), win.header_footer,
+                         tip=tr('Añade un texto arriba o abajo de cada página, por ejemplo el número de página'))
     v.addSpacing(12)
     v.addWidget(section(tr('Otras opciones')))
     item("combinar", tr('Combinar archivos'), win.combine)

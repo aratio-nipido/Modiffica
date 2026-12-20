@@ -100,4 +100,17 @@ TEXTOS = {
     "Muestra las miniaturas: arrástralas para cambiar el orden": "Shows the thumbnails: drag them to change the order",
     "Arrastra las miniaturas para cambiar el orden. Clic derecho para girar o borrar; Ctrl o Mayús para elegir varias.":
         "Drag the thumbnails to change the order. Right-click to rotate or delete; Ctrl or Shift to pick several.",
+    # Encabezado y pie de página
+    "Encabezado y pie de página": "Header and footer", "Fuente": "Font", "Izquierda": "Left", "Centro": "Center", "Derecha": "Right",
+    "Encabezado": "Header", "Pie de página": "Footer", "[página]": "[page]", "[fecha]": "[date]",
+    "Insertar número de página": "Insert page number", "Insertar total de páginas": "Insert page count", "Insertar fecha": "Insert date",
+    "Ejemplo: «Página {0} de {1}» pone «Página 3 de 10».": "Example: \"Page {0} of {1}\" writes \"Page 3 of 10\".",
+    "Márgenes:": "Margins:", "arriba": "top", "abajo": "bottom", "lados": "sides", "Todas las páginas": "All pages",
+    "Desde la página": "From page", "hasta": "to",
+    "Se escribe en las páginas como texto fijo. Si luego cambias el orden o borras páginas, los números no cambian: ponlo al final. Ctrl+Z lo quita.":
+        "It is written on the pages as fixed text. If you reorder or delete pages afterwards, the numbers don't change: add it last. Ctrl+Z removes it.",
+    "Aplicar": "Apply", "Vista previa": "Preview", "Página {0} de {1}": "Page {0} of {1}",
+    "Encabezado y pie añadidos en {0} páginas. Puedes quitarlos con Ctrl+Z.": "Header and footer added to {0} pages. You can remove them with Ctrl+Z.",
+    "Encabezado y pie añadidos. Puedes quitarlos con Ctrl+Z.": "Header and footer added. You can remove them with Ctrl+Z.",
+    "Añade un texto arriba o abajo de cada página, por ejemplo el número de página": "Adds a text at the top or bottom of every page, such as the page number",
 }

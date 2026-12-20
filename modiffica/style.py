@@ -47,6 +47,7 @@ ICONS = {
     "luna": '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5"/>',
     "izquierda": '<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>', "centro": '<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>',
     "imprimir": '<path d="M7 9V4h10v5"/><rect x="3" y="9" width="18" height="8" rx="1.5"/><path d="M7 14h10v6H7z"/>',
+    "encabezado": '<path d="M6 3h12v18H6z"/><path d="M9 6.5h6M9 17.5h6" stroke-width="2.4"/><path d="M9 10.5h6M9 13.5h4" opacity=".5"/>',
     "menu": '<path d="M4 7h16M4 12h16M4 17h16"/>',
     "inicio": '<path d="M4 11 12 4l8 7"/><path d="M6 9.5V20h4.5v-5.5h3V20H18V9.5"/>',
     "reloj": '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
@@ -196,6 +197,7 @@ QToolTip { background: %(panel)s; color: %(text)s; border: 1px solid %(line)s; }
 #thumbs::item:hover { background: %(hover)s; }
 #pagebox { max-width: 46px; padding: 4px 6px; }
 #welcome { background: %(bg)s; }
+#preview { background: %(side)s; border: 1px solid %(line)s; border-radius: 8px; }
 #editpanel { background: %(panel)s; border-left: 1px solid %(line)s; }
 #panelhead { color: %(dim)s; font-size: 11px; font-weight: 700; padding: 6px 0 4px 2px; }
 #editpanel QToolButton { background: transparent; border: 1px solid transparent; border-radius: 8px; padding: 6px 8px; font-size: 13px; font-weight: 400; }

@@ -38,7 +38,7 @@ k0, k1, k2 = (e["key"] for e in doc.pages)
 
 line = doc.lines(k0)[2]
 o = doc.take_line(k0, line)
-doc.update(o["id"], record=False, text="Cambiada con Modiffica €")
+doc.update(o["id"], record=False, text="Cambiada con Modiffica € (ñ, á, ¿sí?)")
 check([ln["text"] for ln in doc.lines(k0)].count(line["text"]) == 0, "cambiar un texto del PDF")
 
 doc.add(k1, dict(kind="texto", text="Añadido en página girada", rect=[100, 100, 300, 120], rot=90, font="Arial",
@@ -59,7 +59,7 @@ doc.save(str(out))
 res = pymupdf.open(str(out))
 text = "".join(p.get_text() for p in res)
 check(res.page_count == 2 and res[0].rotation == 90, "guardar el PDF", (res.page_count, res[0].rotation))
-check("Cambiada con Modiffica €" in text, "el texto cambiado se guarda y se puede copiar",
+check("Cambiada con Modiffica € (ñ, á, ¿sí?)" in text, "el texto cambiado se guarda y se puede copiar",
       ascii(text) + " | fuentes: " + ascii([f for p in res for f in p.get_fonts()]))
 check(len(res[0].get_images()) == 1, "la imagen se guarda")
 
@@ -104,4 +104,32 @@ w.show_panel(False)
 check(not w.s["panel"] and not w.b_panel.isChecked(), "ocultar el panel Editar")
 w.show_panel(True)
 check(w.s["panel"] and w.pn_image.isEnabled(), "mostrar el panel Editar")
+# Volver a editar un PDF ya guardado con Modiffica (su fuente viene recortada a las letras que usaba)
+again = D.Document.open(str(out))
+again.add(again.pages[1]["key"], dict(kind="texto", text="Otra vez: xyz QWERTY", rect=[72, 400, 400, 430], rot=0, font="Arial",
+                                      size=12.0, color="#000000", bold=False, italic=False, align=0))
+check("Otra vez: xyz QWERTY" in again.build()[1].get_text(), "añadir texto a un PDF ya guardado con Modiffica")
+
+# Encabezado y pie de página
+hdoc = D.Document(D.combine_pdfs([str(out), str(out)]))        # 4 páginas, alguna girada
+hdoc.rotate({hdoc.pages[1]["key"]}, 90)
+hf = dict(font="Arial", size=10.0, color="#000000", bold=False, top=30, bottom=30, side=50,
+          texts={"hc": "Informe ñ", "fr": "Página [página] de [total]"}, first=2, last=4)
+check(hdoc.add_header_footer(hf) == 3, "poner encabezado y pie de página")
+res = hdoc.build()
+ok = "Página" not in res[0].get_text()
+for i in (1, 2, 3):
+    pg = res[i]
+    words = {w[4]: pymupdf.Rect(w[:4]) * pg.rotation_matrix for w in pg.get_text("words")}   # posición tal como se ve
+    ok = ok and f"Página {i + 1} de 4" in pg.get_text() and "Informe ñ" in pg.get_text()
+    ok = ok and words["Informe"].y1 < pg.rect.height * .1 and words["Página"].y0 > pg.rect.height * .9
+check(ok, "el encabezado va arriba y el pie abajo, con su número (también en páginas giradas)")
+check(hdoc.undo() and "Página" not in "".join(p.get_text() for p in hdoc.build()), "deshacer el encabezado")
+from modiffica import encabezado  # noqa: E402
+w.set_doc(hdoc)
+dlg = encabezado.HeaderFooterDialog(w)
+dlg.fields["fc"].setText("[página]")
+dlg.update_preview()
+check(dlg.value()["texts"]["fc"] == "[página]" and dlg.preview.pixmap() and not dlg.preview.pixmap().isNull(),
+      "ventana de encabezado con vista previa")
 print("Todo bien.")
