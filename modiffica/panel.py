@@ -71,6 +71,9 @@ def build_panel(win):
     win.b_panel = win.tool_button("cambiar", tr('Editar'), lambda: win.show_panel(not win.panel.isVisible()), check=True)
     win.b_panel.setObjectName("railbtn")
     rv.addWidget(win.b_panel)
+    tools = win.tool_button("herramientas", tr('Todas las herramientas'), lambda: win.show_tools())
+    tools.setObjectName("railbtn")
+    rv.addWidget(tools)
     rv.addStretch()
     return panel, rail
 

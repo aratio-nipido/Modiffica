@@ -16,7 +16,7 @@ DATA.mkdir(parents=True, exist_ok=True)
 
 DEFAULTS = {
     "tema": "oscuro", "accent": "mango", "idioma": "auto", "updates": True, "skip_version": "",
-    "recientes": [], "destacados": [], "carpetas": [], "carpeta": "", "zoom": "ancho", "panel": True,
+    "recientes": [], "destacados": [], "carpetas": [], "carpeta": "", "zoom": "ancho", "panel": True, "bienvenida": True,
     "fuente": "Arial", "tamano": 14, "color": "#000000", "negrita": False, "cursiva": False, "alinear": 0,
     # Preferencias
     "letra": "normal", "al_abrir": "inicio", "miniaturas": True, "guardar_recientes": True, "carpeta_fija": "", "copia": False,

@@ -131,6 +131,10 @@ class PrefsDialog(QDialog):
         self.field(g, tr('Carpeta para abrir y guardar'), self.folder_lbl)
         g.addLayout(row(button(tr('Elegir carpeta…'), self.pick_folder), self.b_folder_last, None), g.rowCount(), 1)
         self.set_folder(self.s["carpeta_fija"], save=False)
+        v.addSpacing(8)
+        self.welcome = self.check_box(tr('Mostrar la barra de bienvenida en el inicio (con el buscador de herramientas)'), self.s["bienvenida"],
+                                      self.win.show_welcome)
+        v.addWidget(self.welcome)
         v.addSpacing(14)
         v.addWidget(label(tr('Archivos recientes'), "h2"))
         self.remember = self.check_box(tr('Recordar los PDF que abro (lista de Recientes)'), self.s["guardar_recientes"],
@@ -375,5 +379,6 @@ class PrefsDialog(QDialog):
         win.apply_style()
         win.thumbs.setVisible(self.s["miniaturas"])
         win.show_panel(self.s["panel"])
+        win.show_page(win.stack.currentIndex())
         self.accept()
         QTimer.singleShot(0, lambda: win.open_settings(page=page))

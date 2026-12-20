@@ -149,7 +149,11 @@ class Home(QWidget):
         mv = QVBoxLayout(main)
         mv.setContentsMargins(28, 22, 28, 18)
         mv.setSpacing(10)
-        mv.addWidget(label(tr('Herramientas'), "h2"))
+        allt = QPushButton(tr('Ver todas las herramientas'))
+        allt.setObjectName("sidelink")
+        allt.setCursor(Qt.PointingHandCursor)
+        allt.clicked.connect(lambda *_: self.win.show_tools())
+        mv.addLayout(row(label(tr('Herramientas'), "h2"), None, allt))
         cards = QHBoxLayout()
         cards.setSpacing(12)
         self.cards = [
@@ -458,7 +462,8 @@ def build_top(win):
     win.b_create.setMenu(cm)
     win.b_create.setPopupMode(QToolButton.InstantPopup)
     win.b_create.setObjectName("create")
-    for w in (win.b_menu, win.b_home, win.b_tab, win.b_tab_close, win.b_create):
+    win.b_tools = win.tool_button("herramientas", tr('Todas las herramientas'), lambda: win.show_tools(), tr('Herramientas'), check=True)
+    for w in (win.b_menu, win.b_home, win.b_tab, win.b_tab_close, win.b_create, win.b_tools):
         h.addWidget(w)
     h.addStretch()
     win.b_update = QToolButton()
@@ -492,6 +497,7 @@ def build_menu(win):
     act(m, tr('&Crear PDF a partir de imágenes…'), win.create_from_images)
     act(m, tr('Crear PDF en &blanco'), win.create_blank)
     act(m, tr('Co&mbinar archivos…'), win.combine)
+    act(m, tr('&Todas las herramientas'), win.show_tools)
     m.addSeparator()
     act(m, tr('&Guardar'), win.save, "Ctrl+S", True)
     act(m, tr('Guardar c&omo…'), win.save_as, "Shift+Ctrl+S", True)
