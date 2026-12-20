@@ -45,10 +45,22 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install --only-binary=:all: --target $site $pyside
           python -m pip install --only-binary=:all: --no-deps --target $site $mupdf
-          # Lo que Modiffica no usa (herramientas de Qt para programadores, IA de PyMuPDF).
-          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue "$site\pymupdf\layout", "$site\PySide6\qml", "$site\PySide6\examples", "$site\bin"
-          Get-ChildItem "$site\PySide6" -Include "designer.exe","linguist.exe","assistant.exe","lupdate.exe","lrelease.exe","qmlls.exe","*.pyi" -Recurse | Remove-Item -Force
-          Get-ChildItem "$site\PySide6\translations" -File | Where-Object { $_.Name -notmatch '^qtbase_(es|en)\.qm$' } | Remove-Item -Force
+          # Lo que Modiffica no usa (Qt Quick y QML, Designer, OpenGL, herramientas para programadores, IA de PyMuPDF).
+          # Se dice lo que SE QUEDA: los módulos de Qt que importa Modiffica y las DLL de las que dependen.
+          # Si un día se importa otro módulo de PySide6 (p. ej. QtSvgWidgets), hay que añadirlo aquí: si no, no arrancará.
+          $ps = "$site\PySide6"
+          $qt = "Core", "Gui", "Widgets", "Network", "PrintSupport", "Svg", "Test"     # Test solo para la prueba: se quita antes del instalador
+          $dll = @($qt | ForEach-Object { "Qt6$_" }) + "pyside6.abi3"
+          $pyd = @($qt | ForEach-Object { "Qt$_" })
+          Get-ChildItem $ps -File -Filter *.dll | Where-Object { $dll -notcontains $_.BaseName -and $_.BaseName -notmatch '^(msvcp|vcruntime|concrt|vccorlib|vcamp|vcomp)' } | Remove-Item -Force
+          Get-ChildItem $ps -File -Filter *.pyd | Where-Object { $pyd -notcontains $_.BaseName } | Remove-Item -Force
+          Get-ChildItem $ps -File -Include "*.exe", "*.lib", "*.pyi" -Recurse | Remove-Item -Force
+          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue "$site\pymupdf\layout", "$site\pymupdf\mupdf-devel", "$site\pymupdf4llm", "$site\bin",
+            "$ps\qml", "$ps\examples", "$ps\metatypes", "$ps\include", "$ps\typesystems", "$ps\glue", "$ps\scripts", "$ps\doc", "$ps\lib",
+            "$ps\plugins\designer", "$ps\plugins\qmltooling", "$ps\plugins\sqldrivers", "$ps\plugins\vectorimageformats",
+            "$ps\plugins\generic", "$ps\plugins\platforminputcontexts", "$ps\plugins\imageformats\qpdf.dll"
+          Get-ChildItem "$ps\translations" -File | Where-Object { $_.Name -notmatch '^qtbase_(es|en)\.qm$' } | Remove-Item -Force
+          "Librerías: {0:N0} MB" -f ((Get-ChildItem $site -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
           Copy-Item -Recurse modiffica "$app\modiffica"
           Get-ChildItem "$app\modiffica" -Recurse -Include "__pycache__" | Remove-Item -Recurse -Force
           Copy-Item Modiffica.pyw, modiffica.ico, LICENSE, LEEME.txt "$app"
@@ -77,6 +89,8 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
+          # QtTest solo hacía falta para la prueba de arriba.
+          Remove-Item -Force "build\Modiffica\python\Lib\site-packages\PySide6\QtTest.pyd", "build\Modiffica\python\Lib\site-packages\PySide6\Qt6Test.dll"
           $version = (Select-String -Path modiffica\core.py -Pattern '^VERSION = "(.+)"').Matches[0].Groups[1].Value
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }

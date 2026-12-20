@@ -49,6 +49,8 @@ Type: filesandordirs; Name: "{app}\modiffica"
 Type: filesandordirs; Name: "{app}\modiffica.anterior"
 Type: filesandordirs; Name: "{app}\modiffica.nueva"
 Type: filesandordirs; Name: "{app}\modiffica.fallida"
+; Las librerías también: así no quedan las partes de Qt que ya no se usan (desde la 1.3 se instalan menos).
+Type: filesandordirs; Name: "{app}\python\Lib\site-packages"
 
 [Files]
 Source: "..\build\Modiffica\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
