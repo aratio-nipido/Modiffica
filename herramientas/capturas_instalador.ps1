@@ -17,6 +17,8 @@ New-Item -Force "HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personal
 Set-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize" AppsUseLightTheme $v -Type DWord
 
 Get-Process | Where-Object { $_.MainWindowTitle -like "Instalar*" } | Stop-Process -Force -ErrorAction SilentlyContinue
+$u = "$env:LOCALAPPDATA\Programs\Modiffica\unins000.exe"
+if (Test-Path $u) { Start-Process $u -ArgumentList "/VERYSILENT" -Wait; Start-Sleep -Seconds 3 }
 Start-Sleep -Seconds 2
 $p = Start-Process $Exe -ArgumentList "/LANG=es" -PassThru
 $sh = New-Object -ComObject WScript.Shell

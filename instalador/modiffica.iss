@@ -34,12 +34,15 @@ UninstallDisplayName=Modiffica
 Compression=lzma2/max
 SolidCompression=yes
 ; Aspecto con la marca (mismos colores que la app y que Atrapa): verde #12352F, naranja #E9A23B, claro #EEF2F0.
-; "dynamic" sigue el modo claro u oscuro de Windows. Las imágenes las dibuja herramientas/imagenes_instalador.py.
+; "dynamic" sigue el modo claro u oscuro de Windows (las imágenes se repiten en *DynamicDark; si no, en oscuro sale la caja de Inno Setup).
+; Las imágenes las dibuja herramientas/imagenes_instalador.py.
 WizardStyle=modern dynamic windows11 includetitlebar
 WizardBackColor=#EEF2F0
 WizardBackColorDynamicDark=#12352F
 WizardImageFile=imagenes\lateral-100.png,imagenes\lateral-125.png,imagenes\lateral-150.png,imagenes\lateral-200.png,imagenes\lateral-250.png
+WizardImageFileDynamicDark=imagenes\lateral-100.png,imagenes\lateral-125.png,imagenes\lateral-150.png,imagenes\lateral-200.png,imagenes\lateral-250.png
 WizardSmallImageFile=imagenes\logo-100.png,imagenes\logo-125.png,imagenes\logo-150.png,imagenes\logo-200.png,imagenes\logo-250.png
+WizardSmallImageFileDynamicDark=imagenes\logo-100.png,imagenes\logo-125.png,imagenes\logo-150.png,imagenes\logo-200.png,imagenes\logo-250.png
 WizardImageStretch=no
 WizardSmallImageBackColor=#EEF2F0
 WizardSmallImageBackColorDynamicDark=#12352F
