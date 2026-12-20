@@ -190,6 +190,8 @@ class Window(QMainWindow):
         b.setCheckable(check)
         b.clicked.connect(lambda *_: slot())
         self.icons.append((b, name))
+        if hasattr(self, "colors"):              # creado después de aplicar el tema (p. ej. el menú del texto elegido)
+            b.setIcon(style.icon(name, self.colors["text"]))
         return b
 
     def build_editor(self):
@@ -212,7 +214,7 @@ class Window(QMainWindow):
         self.tools = {
             "cursor": self.tool_button("cursor", tr('Seleccionar y mover'), lambda: self.set_tool("cursor"), check=True, key="Esc"),
             "texto": self.tool_button("texto", tr('Añadir texto: haz clic donde quieras escribir'), lambda: self.set_tool("texto"), tr('Añadir texto'), check=True, key="T"),
-            "cambiar": self.tool_button("cambiar", tr('Cambiar un texto que ya trae el PDF'), lambda: self.set_tool("cambiar"), tr('Cambiar texto'), check=True, key="E"),
+            "cambiar": self.tool_button("cambiar", tr('Cambiar un texto o una imagen que ya trae el PDF'), lambda: self.set_tool("cambiar"), tr('Cambiar texto'), check=True, key="E"),
         }
         self.b_image = self.tool_button("imagen", tr('Insertar una imagen'), self.insert_image, tr('Imagen'), key="I")
         self.b_rl = self.tool_button("girar_izq", tr('Girar página a la izquierda'), lambda: self.rotate(-90))
@@ -294,10 +296,13 @@ class Window(QMainWindow):
         for i, (name, tip) in enumerate((("izquierda", tr('Alinear a la izquierda')), ("centro", tr('Centrar')), ("derecha", tr('Alinear a la derecha')))):
             b = self.tool_button(name, tip, lambda i=i: self.set_prop("align", i), check=True)
             self.p_align.append(b)
+        self.p_list = self.tool_button("vinetas", tr('Viñetas: pone o quita «•» delante de cada línea'), self.toggle_bullets)
+        self.p_replace = self.tool_button("reemplazar", tr('Poner otra imagen en su lugar'), self.replace_image, tr('Reemplazar imagen'))
         self.p_hint = label("", "dim")
         self.p_title = label(tr('Texto:'), "h3")
         h.addWidget(self.p_title)
-        for w in (self.p_font, self.p_size, self.p_bold, self.p_italic, self.p_color, separator(), *self.p_align):
+        self.p_sep = separator()
+        for w in (self.p_font, self.p_size, self.p_bold, self.p_italic, self.p_color, self.p_sep, *self.p_align, self.p_list, self.p_replace):
             h.addWidget(w)
         h.addSpacing(10)
         h.addWidget(self.p_hint, 1)
@@ -465,7 +470,7 @@ class Window(QMainWindow):
     def update_buttons(self):
         has = self.doc is not None
         for b in (self.b_save, self.b_image, self.b_rl, self.b_rr, self.b_del, *self.tools.values(), *self.panel_tools.values(),
-                  *self.pn_pages, self.pn_organize, self.pn_image, self.pn_header, self.pn_watermark):
+                  *self.pn_pages, self.pn_organize, self.pn_image, self.pn_replace, self.pn_header, self.pn_watermark):
             b.setEnabled(has)
         self.b_undo.setEnabled(has and bool(self.doc.undo_stack))
         self.b_redo.setEnabled(has and bool(self.doc.redo_stack))
@@ -491,12 +496,14 @@ class Window(QMainWindow):
     # ---------- herramientas ----------
     def set_tool(self, name):
         self.canvas.finish_edit()
+        self.canvas.clear_text_selection()
+        self.canvas.replace_next = False
         self.canvas.tool = name
         self.canvas.hide_highlight()
         for k, b in (*self.tools.items(), *self.panel_tools.items()):
             b.setChecked(k == name)
         hints = {"texto": tr('Haz clic en la página donde quieras escribir.'),
-                 "cambiar": tr('Haz clic en un texto del PDF para cambiarlo.')}
+                 "cambiar": tr('Haz clic en un texto o una imagen del PDF para cambiarlo.')}
         if name in hints and self.doc:
             self.statusBar().showMessage(hints[name], 6000)
         self.selection_changed(None if name != "cursor" else self.current_selection())
@@ -517,8 +524,9 @@ class Window(QMainWindow):
         show_text = bool(self.prop_target) or self.canvas.tool in ("texto",)
         image = bool(o) and o.get("kind") == "imagen"
         self.props.setVisible(bool(self.doc) and (show_text or image))
-        for w in (self.p_title, self.p_font, self.p_size, self.p_bold, self.p_italic, self.p_color, *self.p_align):
+        for w in (self.p_title, self.p_font, self.p_size, self.p_bold, self.p_italic, self.p_color, self.p_sep, *self.p_align, self.p_list):
             w.setVisible(show_text)
+        self.p_replace.setVisible(image)
         self.p_delete.setVisible(bool(o))
         self.p_hint.setText(tr('Imagen seleccionada: arrástrala para moverla y usa la esquina para cambiar su tamaño (Mayús para deformarla).') if image else
                             tr('Doble clic en un texto para escribir en él.') if self.prop_target else "")
@@ -551,6 +559,52 @@ class Window(QMainWindow):
         c = QColorDialog.getColor(QColor(self.current_style()["color"]), self, tr('Color del texto'))
         if c.isValid():
             self.set_prop("color", c.name())
+
+    def toggle_bullets(self):
+        """Pone o quita las viñetas del texto que se está escribiendo o del texto elegido."""
+        ed = self.canvas.editing
+        if ed:
+            box = ed["editor"]
+            box.setPlainText(D.toggle_bullets(box.toPlainText()))
+            cur = box.textCursor()
+            cur.movePosition(cur.MoveOperation.End)
+            box.setTextCursor(cur)
+            box.setFocus()
+        elif self.prop_target and self.doc:
+            self.prop_target = self.doc.update(self.prop_target["id"], text=D.toggle_bullets(self.prop_target["text"]))
+
+    def pick_image(self, title):
+        """Pide una imagen. Devuelve (QImage, bytes) o None."""
+        exts = " ".join(f"*.{e}" for e in IMAGE_EXT)
+        path, _f = QFileDialog.getOpenFileName(self, title, self.s.folder(), tr('Imágenes') + f" ({exts})")
+        if not path:
+            return None
+        img = QImage(path)
+        if img.isNull():
+            QMessageBox.warning(self, core.APP, tr('No se pudo abrir esa imagen.'))
+            return None
+        if path.lower().endswith((".png", ".jpg", ".jpeg")):
+            return img, Path(path).read_bytes()
+        buf = QBuffer()
+        buf.open(QIODevice.WriteOnly)
+        img.save(buf, "PNG")
+        return img, bytes(buf.data())
+
+    def replace_image(self):
+        """Reemplaza la imagen elegida. Sin ninguna elegida, pide hacer clic en una imagen del PDF."""
+        if not self.doc:
+            return
+        o = self.current_selection()
+        if not o or o.get("kind") != "imagen":
+            self.set_tool("cambiar")
+            self.canvas.replace_next = True
+            self.statusBar().showMessage(tr('Haz clic en la imagen que quieras reemplazar.'), 8000)
+            return
+        got = self.pick_image(tr('Reemplazar imagen'))
+        if got:
+            img, data = got
+            self.doc.replace_image(o["id"], data, img.width(), img.height())
+            self.canvas.select(o["id"])
 
     def insert_image(self):
         if not self.doc:
@@ -812,6 +866,7 @@ class Window(QMainWindow):
                 ("Ctrl+P", tr('Imprimir')), ("Ctrl+W", tr('Cerrar el PDF')), ("Ctrl+N", tr('PDF en blanco')),
                 ("Ctrl+Z", tr('Deshacer')), ("Ctrl+Y", tr('Rehacer')), ("T", tr('Añadir texto')), ("E", tr('Cambiar texto')),
                 ("I", tr('Insertar una imagen')), ("Supr", tr('Borrar el elemento seleccionado')), ("Esc", tr('Seleccionar y mover')),
+                ("Ctrl+C", tr('Copiar el texto elegido del PDF')), ("Ctrl+A", tr('Elegir todo el texto de la página')),
                 ("Ctrl++ / Ctrl+-", tr('Acercar / alejar')), ("Ctrl+0", tr('Ajustar al ancho')), ("Ctrl+K", tr('Preferencias')),
                 ("Ctrl+Q", tr('Salir de la aplicación'))]
         native = lambda k: QKeySequence(k).toString(QKeySequence.NativeText) if "/" not in k and k != "Supr" else k

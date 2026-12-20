@@ -2,8 +2,9 @@
 import pymupdf
 from PySide6.QtCore import QPointF, QRectF, QSizeF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QKeySequence, QPainter, QPen, QTextOption
-from PySide6.QtWidgets import QApplication, QStyle, QGraphicsItem, QGraphicsObject, QGraphicsRectItem, QGraphicsScene, QGraphicsView, QPlainTextEdit
-from . import documento as D
+from PySide6.QtWidgets import (QApplication, QStyle, QGraphicsItem, QGraphicsObject, QGraphicsRectItem, QGraphicsScene, QGraphicsView,
+                               QInputDialog, QMenu, QPlainTextEdit, QToolTip)
+from . import documento as D, seleccion as S
 from .idioma import tr
 
 PX = 96 / 72          # píxeles de pantalla por punto de PDF al 100 %
@@ -149,7 +150,27 @@ class Editor(QPlainTextEdit):
         if e.key() == Qt.Key_Escape or e.key() in (Qt.Key_Return, Qt.Key_Enter) and e.modifiers() & Qt.ControlModifier:
             self.done.emit(True)
             return
+        if e.key() in (Qt.Key_Return, Qt.Key_Enter) and not e.modifiers() & Qt.ShiftModifier and self.continue_list():
+            return
         super().keyPressEvent(e)
+
+    def continue_list(self):
+        """Intro en una línea de lista («• algo», «2. algo»): la línea nueva empieza igual (2. pasa a 3.).
+        Intro en una viñeta vacía la quita y acaba la lista. Mayús+Intro salta de línea sin viñeta."""
+        cur = self.textCursor()
+        block = cur.block().text()
+        nxt = D.next_item(block)
+        if nxt is None or cur.positionInBlock() < len(block) - len(block.lstrip()):
+            return False
+        m = D.LIST_ITEM.match(block)
+        if not block[m.end():].strip():               # viñeta vacía: se quita
+            cur.movePosition(cur.MoveOperation.StartOfBlock)
+            cur.movePosition(cur.MoveOperation.EndOfBlock, cur.MoveMode.KeepAnchor)
+            cur.insertText("")
+            return True
+        cur.insertText("\n" + nxt)
+        self.setTextCursor(cur)
+        return True
 
     def focusOutEvent(self, e):
         super().focusOutEvent(e)
@@ -169,6 +190,9 @@ class Canvas(QGraphicsView):
         self.win, self.doc, self.items, self.zoom, self.fit = win, None, {}, 1.0, "ancho"   # fit: "ancho", "pagina" o False
         self.tool, self.accent, self.current = "cursor", "#F0A53A", -1
         self.editing, self.hover_line, self.lines_cache = None, None, {}
+        self.words_cache, self.marks_cache, self.images_cache = {}, {}, {}
+        self.replace_next = False         # «Reemplazar imagen» sin imagen elegida: la próxima que se saque se reemplaza
+        self.tsel, self.selecting, self.text_menu = None, False, None   # texto del PDF elegido con el ratón
         self.setObjectName("desk")
         self.setScene(QGraphicsScene(self))
         self.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
@@ -201,7 +225,7 @@ class Canvas(QGraphicsView):
     def set_doc(self, doc):
         self.finish_edit()
         self.doc = doc
-        self.lines_cache.clear()
+        self.clear_caches()
         self.current = -1
         start = self.win.s["zoom"]          # zoom al abrir, elegido en Preferencias
         if start in ("ancho", "pagina"):
@@ -215,6 +239,7 @@ class Canvas(QGraphicsView):
     def rebuild(self):
         keep = self.current_index()
         self.finish_edit(commit=False)
+        self.clear_text_selection()
         sc = self.scene()
         sc.clear()
         self.items, self.highlight, self.hover_line = {}, None, None
@@ -266,10 +291,21 @@ class Canvas(QGraphicsView):
 
     def changed(self, what):
         if what == "paginas":
-            self.lines_cache.clear()
+            self.clear_caches()
             self.rebuild()
         elif what == "objetos":
+            self.clear_text_selection()
             self.refresh_objects()
+        elif what == "contenido":           # cambia lo que trae una página (p. ej. un resaltado): se vuelve a pintar
+            self.clear_caches()
+            self.clear_text_selection()
+            self.timer.start()
+
+    def clear_caches(self):
+        self.lines_cache.clear()
+        self.words_cache.clear()
+        self.marks_cache.clear()
+        self.images_cache.clear()
 
     # ---------- dibujar ----------
     def visible_pages(self, margin=1.0):
@@ -503,17 +539,35 @@ class Canvas(QGraphicsView):
             self.highlight.hide()
 
     def mouseMoveEvent(self, e):
+        if self.selecting and e.buttons() & Qt.LeftButton:
+            self.extend_text_selection(self.mapToScene(e.position().toPoint()))
+            return
         super().mouseMoveEvent(e)
         if not self.doc or e.buttons():
             return
         sp = self.mapToScene(e.position().toPoint())
         under = self.itemAt(e.position().toPoint())
+        if self.tool == "cursor" and not isinstance(under, ObjItem):
+            page = self.page_at(sp)
+            on_word = page is not None and self.word_index(page, sp) is not None
+            self.viewport().setCursor(Qt.IBeamCursor if on_word else Qt.ArrowCursor)
+            note = self.note_at(page, sp) if page is not None else ""
+            if note:
+                QToolTip.showText(e.globalPosition().toPoint(), note, self.viewport())
+            elif QToolTip.isVisible():
+                QToolTip.hideText()
+            return
         if self.tool == "cambiar" and not isinstance(under, ObjItem):
             page = self.page_at(sp)
             ln, q = self.line_at(page, sp) if page else (None, None)
             if ln:
                 self.show_highlight(page, q)
                 self.viewport().setCursor(Qt.IBeamCursor)
+                return
+            im, q = self.image_at(page, sp) if page else (None, None)
+            if im:
+                self.show_highlight(page, q)
+                self.viewport().setCursor(Qt.PointingHandCursor)
                 return
             self.hide_highlight()
             self.viewport().setCursor(Qt.ArrowCursor)
@@ -530,6 +584,7 @@ class Canvas(QGraphicsView):
         pos = e.position().toPoint()
         sp = self.mapToScene(pos)
         under = self.itemAt(pos)
+        self.clear_text_selection()
         if isinstance(under, ObjItem):
             if self.tool == "texto" and self.obj(under.oid)["kind"] == "texto":
                 self.scene().clearSelection()
@@ -537,6 +592,13 @@ class Canvas(QGraphicsView):
                 return self.edit_item(under)
             return super().mousePressEvent(e)
         page = self.page_at(sp)
+        if self.tool == "cursor" and page:
+            i = self.word_index(page, sp)
+            if i is not None:                      # empieza a elegir texto del PDF
+                self.scene().clearSelection()
+                self.tsel = dict(page=page, a=i, b=i, boxes=[], press=pos)
+                self.selecting = True
+                return
         if self.tool == "texto" and page:
             self.scene().clearSelection()
             return self.new_text(page, page.mapFromScene(sp))
@@ -545,19 +607,55 @@ class Canvas(QGraphicsView):
             if ln:
                 self.hide_highlight()
                 o = self.doc.take_line(page.key, ln)
-                self.lines_cache.clear()
+                self.clear_caches()
                 self.render_visible()
                 it = self.select(o["id"])
                 if it:
                     self.edit_item(it, fresh=True)
                 return
-            self.say.emit(tr('Pasa el ratón por encima de un texto del PDF y haz clic para cambiarlo.'))
+            im, _q = self.image_at(page, sp)
+            if im:
+                self.hide_highlight()
+                self.take_image(page, im)
+                return
+            self.say.emit(tr('Pasa el ratón por encima de un texto o una imagen del PDF y haz clic para cambiarlo.'))
         super().mousePressEvent(e)
 
+    def mouseReleaseEvent(self, e):
+        if self.selecting and e.button() == Qt.LeftButton:
+            self.selecting = False
+            if (e.position().toPoint() - self.tsel["press"]).manhattanLength() < 4:
+                self.clear_text_selection()        # un clic sin arrastrar no elige nada
+            else:
+                self.open_text_menu()
+            return
+        super().mouseReleaseEvent(e)
+
+    def mouseDoubleClickEvent(self, e):
+        """Doble clic en una palabra del PDF: la elige y saca el menú (como en Acrobat)."""
+        if self.doc and self.tool == "cursor" and e.button() == Qt.LeftButton:
+            pos = e.position().toPoint()
+            sp = self.mapToScene(pos)
+            page = None if isinstance(self.itemAt(pos), ObjItem) else self.page_at(sp)
+            i = self.word_index(page, sp) if page else None
+            if i is not None:
+                self.selecting = False
+                self.tsel = dict(page=page, a=i, b=i, boxes=[])
+                self.draw_text_selection()
+                self.open_text_menu()
+                return
+        super().mouseDoubleClickEvent(e)
+
     def keyPressEvent(self, e):
+        if e.matches(QKeySequence.Copy) and self.tsel:
+            self.copy_selection()
+            return
+        if e.matches(QKeySequence.SelectAll) and self.select_all_text():
+            return
         if e.key() in (Qt.Key_Delete, Qt.Key_Backspace) and self.delete_selected():
             return
         if e.key() == Qt.Key_Escape:
+            self.clear_text_selection()
             self.scene().clearSelection()
             self.tool_done.emit()
             return
@@ -571,6 +669,232 @@ class Canvas(QGraphicsView):
             return False
         self.win.insert_image_data(img)
         return True
+
+    # ---------- imágenes que trae el PDF ----------
+    def image_at(self, page, scene_pt):
+        """La imagen del PDF que hay en ese punto (la más pequeña si hay varias) y su caja en pantalla."""
+        key = (page.key, self.doc.version, self.doc.entry(page.key)["rot"])
+        if key not in self.images_cache:
+            self.images_cache[key] = self.doc.images(page.key)
+        u = self.unrotated(page, scene_pt)
+        hits = [im for im in self.images_cache[key] if pymupdf.Rect(im["rect"]).contains(u)]
+        if not hits:
+            return None, None
+        im = min(hits, key=lambda im: pymupdf.Rect(im["rect"]).get_area())
+        return im, to_q(pymupdf.Rect(im["rect"]) * self.doc.page(page.key).rotation_matrix)
+
+    def take_image(self, page, im):
+        """Saca una imagen del PDF para moverla, cambiarle el tamaño, borrarla o reemplazarla."""
+        o = self.doc.take_image(page.key, im)
+        if o is None:
+            self.say.emit(tr('Esa imagen no se puede cambiar.'))
+            return None
+        self.clear_caches()
+        self.render_visible()
+        self.tool_done.emit()
+        self.select(o["id"])
+        if self.replace_next:
+            self.replace_next = False
+            QTimer.singleShot(0, self.win.replace_image)
+        else:
+            self.say.emit(tr('Imagen lista: muévela, cambia su tamaño, bórrala o reemplázala.'))
+        return o
+
+    def contextMenuEvent(self, e):
+        """Clic derecho en una imagen (del PDF o añadida): reemplazarla, moverla o borrarla."""
+        if not self.doc or self.editing:
+            return super().contextMenuEvent(e)
+        pos = e.pos()
+        sp = self.mapToScene(pos)
+        under = self.itemAt(pos)
+        m = QMenu(self)
+        if isinstance(under, ObjItem) and self.obj(under.oid) and self.obj(under.oid)["kind"] == "imagen":
+            self.scene().clearSelection()
+            under.setSelected(True)
+            m.addAction(tr('Reemplazar imagen…'), self.win.replace_image)
+            m.addAction(tr('Borrar imagen'), self.delete_selected)
+        else:
+            page = None if isinstance(under, ObjItem) else self.page_at(sp)
+            im, _q = self.image_at(page, sp) if page else (None, None)
+            if not im:
+                return super().contextMenuEvent(e)
+
+            def take(then=None):
+                o = self.take_image(page, im)
+                if o and then:
+                    then()
+            m.addAction(tr('Reemplazar imagen…'), lambda: (setattr(self, "replace_next", True), take()))
+            m.addAction(tr('Mover o cambiar el tamaño'), take)
+            m.addAction(tr('Borrar imagen'), lambda: take(self.delete_selected))
+        m.exec(e.globalPos())
+
+    # ---------- elegir texto del PDF ----------
+    def page_words(self, page):
+        key = (page.key, self.doc.version, self.doc.entry(page.key)["rot"])
+        if key not in self.words_cache:
+            self.words_cache[key] = self.doc.words(page.key)
+        return self.words_cache[key]
+
+    def page_marks(self, page):
+        key = (page.key, self.doc.version, self.doc.entry(page.key)["rot"])
+        if key not in self.marks_cache:
+            self.marks_cache[key] = self.doc.marks(page.key)
+        return self.marks_cache[key]
+
+    def unrotated(self, page, scene_pt):
+        local = page.mapFromScene(scene_pt)
+        return pymupdf.Point(local.x(), local.y()) * self.doc.page(page.key).derotation_matrix
+
+    def word_index(self, page, scene_pt):
+        return S.word_at(self.page_words(page), self.unrotated(page, scene_pt))
+
+    def note_at(self, page, scene_pt):
+        u = self.unrotated(page, scene_pt)
+        return next((m["note"] for m in self.page_marks(page) if m["note"] and pymupdf.Rect(m["rect"]).contains(u)), "")
+
+    def extend_text_selection(self, scene_pt):
+        t = self.tsel
+        if not t:
+            return
+        i = S.nearest_word(self.page_words(t["page"]), self.unrotated(t["page"], scene_pt))
+        if i is not None and (i != t["b"] or not t["boxes"]):
+            t["b"] = i
+            self.draw_text_selection()
+
+    def selection_rects(self):
+        """Cajas (medidas de la página sin girar) de las líneas elegidas."""
+        t = self.tsel
+        return S.line_rects(self.page_words(t["page"]), t["a"], t["b"]) if t else []
+
+    def draw_text_selection(self):
+        t = self.tsel
+        for b in t["boxes"]:
+            if b.scene() is not None:
+                self.scene().removeItem(b)
+        t["boxes"] = []
+        pg = self.doc.page(t["page"].key)
+        c = QColor(self.accent)
+        c.setAlpha(80)
+        for r in self.selection_rects():
+            box = QGraphicsRectItem(to_q(r * pg.rotation_matrix), t["page"])
+            box.setPen(Qt.NoPen)
+            box.setBrush(c)
+            box.setZValue(1)
+            t["boxes"].append(box)
+
+    def clear_text_selection(self):
+        t, self.tsel, self.selecting = self.tsel, None, False
+        if t:
+            for b in t["boxes"]:
+                if b.scene() is not None:
+                    self.scene().removeItem(b)
+
+    def select_all_text(self):
+        """Ctrl+A: todo el texto de la página que se está viendo."""
+        if not self.doc or self.tool != "cursor" or self.editing:
+            return False
+        key = self.current_key()
+        page = self.items.get(key) if key is not None else None
+        words = self.page_words(page) if page else []
+        if not words:
+            return False
+        self.clear_text_selection()
+        self.tsel = dict(page=page, a=0, b=len(words) - 1, boxes=[])
+        self.draw_text_selection()
+        return True
+
+    def selection_marks(self):
+        """Marcas (resaltados…) que tocan el texto elegido."""
+        rects = [r + (-.5, -.5, .5, .5) for r in self.selection_rects()]
+        return [m["xref"] for m in self.page_marks(self.tsel["page"]) if any(pymupdf.Rect(m["rect"]).intersects(r) for r in rects)]
+
+    def open_text_menu(self):
+        if not self.tsel or not self.tsel["boxes"]:
+            return
+        if self.text_menu is None:
+            self.text_menu = S.TextMenu(self.win, self)
+        last = self.tsel["boxes"][-1].sceneBoundingRect()
+        first = self.tsel["boxes"][0].sceneBoundingRect()
+        x = (min(first.left(), last.left()) + max(first.right(), last.right())) / 2
+        pt = self.viewport().mapToGlobal(self.mapFromScene(QPointF(x, max(first.bottom(), last.bottom()))))
+        pt.setY(pt.y() + 8)
+        self.text_menu.show_for(pt, bool(self.selection_marks()))
+
+    def selected_text(self):
+        t = self.tsel
+        return S.joined_text(self.page_words(t["page"]), t["a"], t["b"]) if t else ""
+
+    def copy_selection(self):
+        text = self.selected_text()
+        if text:
+            QApplication.clipboard().setText(text)
+            self.say.emit(tr('Texto copiado.'))
+
+    def mark_selection(self, kind, note=""):
+        t = self.tsel
+        if not t:
+            return
+        rects = self.selection_rects()
+        self.clear_text_selection()
+        self.doc.mark(t["page"].key, rects, kind, note)
+
+    def comment_selection(self):
+        if not self.tsel:
+            return
+        text, ok = QInputDialog.getMultiLineText(self.win, tr('Comentario'), tr('Escribe el comentario. Se verá al pasar el ratón por el texto resaltado.'))
+        if ok and text.strip():
+            self.mark_selection("comentar", text.strip())
+
+    def unmark_selection(self):
+        if self.tsel:
+            xrefs = self.selection_marks()
+            key = self.tsel["page"].key
+            self.clear_text_selection()
+            self.doc.unmark(key, xrefs)
+
+    def selected_lines(self):
+        """Líneas del PDF (como las da Document.lines) que tienen alguna palabra elegida, en orden."""
+        t = self.tsel
+        words = self.page_words(t["page"])
+        lines = self.doc.lines(t["page"].key)
+        out = []
+        for w in words[min(t["a"], t["b"]):max(t["a"], t["b"]) + 1]:
+            c = pymupdf.Rect(w["rect"])
+            mid = pymupdf.Point((c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2)
+            ln = next((ln for ln in lines if pymupdf.Rect(ln["rect"]).contains(mid)), None)
+            if ln is not None and not any(ln is x for x in out):
+                out.append(ln)
+        return out
+
+    def style_selection(self, prop):
+        """Negrita o cursiva en las líneas elegidas. Se cambia la línea entera: pasa a ser un texto que se puede mover y retocar."""
+        if not self.tsel:
+            return
+        key, lines = self.tsel["page"].key, self.selected_lines()
+        self.clear_text_selection()
+        if not lines:
+            return
+        value = not all(ln[prop] for ln in lines)
+        objs = self.doc.take_lines(key, lines, **{prop: value})
+        self.clear_caches()
+        self.render_visible()
+        if objs:
+            self.select(objs[-1]["id"])
+
+    def edit_selection(self):
+        """Pasa la línea elegida a modo escribir, como con «Cambiar texto»."""
+        if not self.tsel:
+            return
+        key, lines = self.tsel["page"].key, self.selected_lines()
+        self.clear_text_selection()
+        if not lines:
+            return
+        o = self.doc.take_line(key, lines[0])
+        self.clear_caches()
+        self.render_visible()
+        it = self.select(o["id"])
+        if it:
+            self.edit_item(it, fresh=True)
 
     # ---------- textos ----------
     def style_defaults(self):

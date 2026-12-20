@@ -2,11 +2,12 @@
 
 Editor de PDF gratuito para Windows 10/11, de la familia **TallerAdam** (como [Atrapa](https://github.com/aratio-nipido/Atrapa)).
 
-**Versión 1.2: editar.** Abre un PDF y:
+**Versión 1.3: editar.** Abre un PDF y:
 
 - añade texto donde quieras (fuente, tamaño, color, negrita, cursiva, alineación);
-- cambia los textos que ya trae el PDF;
-- inserta imágenes, muévelas y cámbiales el tamaño;
+- cambia los textos que ya trae el PDF, también las listas con viñetas (Intro añade otra línea a la lista);
+- elige texto del PDF con el ratón para resaltarlo, subrayarlo, tacharlo, comentarlo, ponerlo en negrita o cursiva, copiarlo o editarlo;
+- inserta imágenes, muévelas y cámbiales el tamaño, y reemplaza o mueve las que ya trae el PDF;
 - gira, borra y reordena páginas;
 - pon encabezado y pie de página (con número de página, total y fecha) y marcas de agua;
 - deshaz/rehaz, guarda e imprime.
