@@ -1,19 +1,24 @@
-"""Animación corta del logo al arrancar (≈1,4 s). Sale encima de la ventana mientras esta se termina de preparar:
-no retrasa el arranque, y un clic la quita al momento."""
+"""Animación corta del logo al arrancar (≈2,5 s): el cursor escribe en la hoja y luego cambia lo escrito.
+Sale encima de la ventana cuando esta ya está abierta: no retrasa el arranque, y un clic la quita al momento."""
 from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QVariantAnimation
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QWidget
 from . import core
 
 BG, PAGE, BACK, LINES, ACCENT = (QColor(c) for c in ("#12352F", "#EEF2F0", "#2B5A52", "#9AA9A5", "#E9A23B"))
-TOTAL = 1400          # ms
-OUT = 1100            # a partir de aquí se desvanece
+TOTAL = 2450          # ms
+OUT = 2150            # a partir de aquí se desvanece
 
 
 def part(t, a, b):
     """Avance de 0 a 1 de un tramo [a, b] de la animación (en ms), con salida suave."""
     x = min(max((t - a) / (b - a), 0.0), 1.0)
     return 1 - (1 - x) ** 3
+
+
+def lin(t, a, b):
+    """Como part(), pero a ritmo constante (para lo que se escribe)."""
+    return min(max((t - a) / (b - a), 0.0), 1.0)
 
 
 def page(x, y, w, h, fold):
@@ -91,16 +96,32 @@ class Splash(QWidget):
         if f:
             q.setBrush(ACCENT)
             q.drawPolygon([QPointF(40, 13), QPointF(40, 13 + 10 * f), QPointF(40 + 10 * f, 23)])
-        # Las dos líneas de texto se escriben de izquierda a derecha.
+        # El cursor de texto escribe las dos líneas...
+        g1, g2 = lin(t, 650, 900), lin(t, 950, 1250)
+        sel = part(t, 1350, 1550)                    # ...vuelve atrás seleccionando la última palabra...
+        gone = t >= 1600                             # ...la borra...
+        new = lin(t, 1650, 1850)                     # ...y escribe otra en su lugar, en naranja.
         q.setPen(QPen(LINES, 3, Qt.SolidLine, Qt.RoundCap))
-        for y, w, a0 in ((30, 15, 650), (37, 8, 760)):
-            g = part(t, a0, a0 + 220)
-            if g:
-                q.drawLine(QPointF(28, y), QPointF(28 + w * g, y))
-        # El cursor aparece, parpadea una vez y se queda.
-        if t > 900 and not 1020 < t < 1100:
+        if g1:
+            q.drawLine(QPointF(28, 30), QPointF(28 + 15 * g1, 30))
+        if g2:
+            q.drawLine(QPointF(28, 37), QPointF(28 + (6 if gone else 16 * g2), 37))
+        if sel and not gone:
+            q.setPen(Qt.NoPen)
+            c = QColor(ACCENT)
+            c.setAlphaF(.4)
+            q.setBrush(c)
+            q.drawRect(QRectF(46 - 9.5 * sel, 33.5, 9.5 * sel, 7))
+        if new:
+            q.setPen(QPen(ACCENT, 3, Qt.SolidLine, Qt.RoundCap))
+            q.drawLine(QPointF(37, 37), QPointF(37 + 5 * new, 37))
+        if g1 and not 1950 < t < 2050:               # al final parpadea una vez
+            if not g2:
+                x, y = 30.5 + 15 * g1, 30.5
+            else:
+                x, y = (30 + 16 * g2 - 9.5 * sel if not gone else 36.5 + 8.5 * new), 37.5
             q.setPen(QPen(ACCENT, 2.4, Qt.SolidLine, Qt.RoundCap))
-            for a1, b1 in (((40, 33), (40, 42)), ((37.5, 33), (42.5, 33)), ((37.5, 42), (42.5, 42))):
+            for a1, b1 in (((x, y - 4.5), (x, y + 4.5)), ((x - 2.5, y - 4.5), (x + 2.5, y - 4.5)), ((x - 2.5, y + 4.5), (x + 2.5, y + 4.5))):
                 q.drawLine(QPointF(*a1), QPointF(*b1))
         q.restore()
         q.resetTransform()
