@@ -2,7 +2,7 @@
 Sale antes de que se abra la ventana, y un clic se la salta."""
 from PySide6.QtCore import QEasingCurve, QEventLoop, QPointF, QRectF, Qt, QTimer, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QApplication, QWidget
 from . import core
 
 BG, PAGE, BACK, LINES, ACCENT = (QColor(c) for c in ("#12352F", "#EEF2F0", "#2B5A52", "#9AA9A5", "#E9A23B"))
@@ -174,16 +174,34 @@ class Splash(QWidget):
         q.drawText(QRectF(0, 214, 280, 44), Qt.AlignCenter, core.APP)
 
 
-def play():
-    """Muestra la animación y espera a que llegue al final (o a que se la salten con un clic).
-    Devuelve la ventanita, que sigue a la vista hasta que se llama a finish(); None si no se ha podido mostrar."""
+def start():
+    """Saca el logo y empieza a moverse, sin esperar: mientras tanto se puede ir preparando la ventana.
+    Devuelve la ventanita, o None si no se ha podido mostrar."""
     try:
         sp = Splash()
-        loop = QEventLoop()
-        sp.ready.connect(loop.quit)
-        QTimer.singleShot(TOTAL + 2000, loop.quit)           # por si acaso: nunca se queda esperando
         sp.start()
-        loop.exec()
+        for _ in range(3):                                   # que el primer dibujo salga ya en pantalla
+            QApplication.processEvents()
         return sp
     except Exception:                                        # la animación nunca debe impedir que se abra el programa
         return None
+
+
+def wait(sp):
+    """Espera a que la animación llegue al final (o a que se la salten con un clic). Sigue a la vista hasta finish()."""
+    if sp is None:
+        return None
+    try:
+        if not sp.held:
+            loop = QEventLoop()
+            sp.ready.connect(loop.quit)
+            QTimer.singleShot(TOTAL + 2000, loop.quit)       # por si acaso: nunca se queda esperando
+            loop.exec()
+        return sp
+    except Exception:
+        return None
+
+
+def play():
+    """Muestra la animación y espera a que llegue al final. Devuelve la ventanita (o None)."""
+    return wait(start())

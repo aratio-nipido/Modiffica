@@ -1438,8 +1438,8 @@ def main():
             early.append(files)
         unica.pedido.connect(wait)
     from . import arranque
-    splash = arranque.play()                     # el logo sale antes que la ventana
-    w = Window()
+    splash = arranque.start()                    # el logo sale antes que la ventana…
+    w = Window()                                 # …que se prepara mientras se mueve
     w.unica = unica
     if unica:
         unica.pedido.disconnect(wait)
@@ -1450,6 +1450,7 @@ def main():
         w.updater.found.connect(lambda: w.b_update.setVisible(bool(w.updater.new)))
     except Exception:
         w.updater = None
+    splash = arranque.wait(splash)               # la ventana sale cuando acaba la animación, como antes
     w.show()
     if splash is not None:
         splash.finish()                      # y se desvanece encima de ella

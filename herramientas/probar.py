@@ -856,6 +856,16 @@ w.show()
 sp.finish()
 gone.exec()
 check(__import__("time").monotonic() - t0 < 2, "al abrirse la ventana, la animación se desvanece y se cierra")
+t0 = __import__("time").monotonic()
+sp = arranque.start()
+pronto = __import__("time").monotonic() - t0
+otra = ui.Window()                                   # se prepara mientras el logo se mueve
+check(sp is not None and sp.isVisible() and pronto < 1 and not sp.held, "el logo sale sin esperar y la ventana se prepara a la vez", pronto)
+sp = arranque.wait(sp)
+check(sp.held and arranque.OUT / 1000 - .3 < __import__("time").monotonic() - t0 < 4, "y la ventana sale al acabar la animación")
+otra.show()
+sp.finish()
+otra.close()
 # Aviso «Más programas de Adam»
 from modiffica import familia  # noqa: E402
 w.show()
