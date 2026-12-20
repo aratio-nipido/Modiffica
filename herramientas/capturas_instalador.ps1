@@ -16,6 +16,8 @@ $v = if ($Modo -eq "oscuro") { 0 } else { 1 }
 New-Item -Force "HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize" | Out-Null
 Set-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize" AppsUseLightTheme $v -Type DWord
 
+Get-Process | Where-Object { $_.MainWindowTitle -like "Instalar*" } | Stop-Process -Force -ErrorAction SilentlyContinue
+Start-Sleep -Seconds 2
 $p = Start-Process $Exe -ArgumentList "/LANG=es" -PassThru
 $sh = New-Object -ComObject WScript.Shell
 function Ventana {
@@ -43,9 +45,10 @@ function Captura($nombre) {
 }
 function Tecla($k) { [W]::SetForegroundWindow((Ventana)) | Out-Null; Start-Sleep -Milliseconds 300; [System.Windows.Forms.SendKeys]::SendWait($k) }
 
+Start-Sleep -Seconds 4
 Captura "1-bienvenida"
 Tecla "{ENTER}"; Captura "2-licencia"
-Tecla "%a"; Tecla "{ENTER}"; Captura "3-carpeta"
+Tecla "{TAB}"; Tecla "{UP}"; Tecla "{ENTER}"; Captura "3-carpeta"
 Tecla "{ENTER}"; Captura "4-tareas"
 Tecla "{ENTER}"; Captura "5-listo"
 Tecla "{ENTER}"
@@ -54,3 +57,4 @@ Captura "6-final"
 Tecla " "          # quita «Ejecutar Modiffica»
 Tecla "{ENTER}"
 $p.WaitForExit(30000) | Out-Null
+Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue

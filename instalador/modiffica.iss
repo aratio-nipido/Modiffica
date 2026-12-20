@@ -57,6 +57,9 @@ Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
+; Título de la ventana con nombre y versión, para que se vea qué se instala.
+es.SetupWindowTitle=Instalar - Modiffica {#AppVersion}
+en.SetupWindowTitle=Setup - Modiffica {#AppVersion}
 es.WelcomeLabel1=Te damos la bienvenida a Modiffica {#AppVersion}
 en.WelcomeLabel1=Welcome to Modiffica {#AppVersion}
 es.WelcomeLabel2=Se va a instalar Modiffica {#AppVersion}, el editor de PDF gratis de TallerAdam.%n%nCon Modiffica puedes cambiar textos e imágenes de un PDF, rellenar y firmar formularios, añadir comentarios, sellos y marcas de agua, ordenar páginas y exportar a Word.%n%nSe instala solo para tu usuario, sin pedir permisos de administrador. Tus ajustes se conservan si ya lo tenías.
