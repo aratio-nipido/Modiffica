@@ -16,6 +16,16 @@ from .piezas import button, label, row
 FORMATS = ("png", "jpg", "txt", "docx")
 
 
+class Cancelado(Exception):
+    """Se ha pulsado «Cancelar» en la barra de progreso."""
+
+
+def tick(progress, k, n):
+    """Avisa de por dónde va (página k de n). `progress` devuelve False si se ha cancelado."""
+    if progress is not None and not progress(k, n):
+        raise Cancelado()
+
+
 def page_range(pdf, first, last):
     n = pdf.page_count
     first, last = max(1, first), min(n, last)
@@ -28,10 +38,19 @@ def image_names(base, pages, ext):
     return [f"{base}-{str(i + 1).zfill(width)}.{ext}" for i in pages]
 
 
-def export_images(pdf, folder, base, ext, dpi, pages):
-    """Guarda cada página como imagen en `folder`. Devuelve las rutas."""
+def export_images(pdf, folder, base, ext, dpi, pages, progress=None):
+    """Guarda cada página como imagen en `folder`. Devuelve las rutas. Si se cancela, borra las que ya había hecho."""
     out = []
-    for i, name in zip(pages, image_names(base, pages, ext)):
+    for k, (i, name) in enumerate(zip(pages, image_names(base, pages, ext))):
+        try:
+            tick(progress, k, len(pages))
+        except Cancelado:
+            for path in out:
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+            raise
         pix = pdf[i].get_pixmap(dpi=dpi, alpha=False)
         path = os.path.join(folder, name)
         if ext == "jpg":
@@ -42,9 +61,12 @@ def export_images(pdf, folder, base, ext, dpi, pages):
     return out
 
 
-def export_text(pdf, path, pages):
+def export_text(pdf, path, pages, progress=None):
     """Todo el texto, página por página, con una línea de separación entre páginas."""
-    parts = [pdf[i].get_text("text", sort=True).strip() for i in pages]
+    parts = []
+    for k, i in enumerate(pages):
+        tick(progress, k, len(pages))
+        parts.append(pdf[i].get_text("text", sort=True).strip())
     sep = "\n\n" + "—" * 20 + "\n\n"
     Path(path).write_text(sep.join(parts) + "\n", "utf-8")
 
@@ -117,13 +139,14 @@ def image_bytes(block):
         return None, None
 
 
-def export_docx(pdf, path, pages):
+def export_docx(pdf, path, pages, progress=None):
     """Escribe un .docx con el texto (y su estilo) y las imágenes de esas páginas."""
     body, media, n = [], [], 0
     first = pdf[pages[0]] if pages else None
     pw, ph = (first.rect.width, first.rect.height) if first else (595, 842)
     usable = pw - 2 * 54                                        # márgenes de 1,9 cm
     for k, i in enumerate(pages):
+        tick(progress, k, len(pages))
         if k:
             body.append('<w:p><w:r><w:br w:type="page"/></w:r></w:p>')
         blocks = pdf[i].get_text("dict", sort=True)["blocks"]

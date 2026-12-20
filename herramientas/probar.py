@@ -949,6 +949,24 @@ w.canvas.set_zoom(1)
 esperar(0.5)
 check(all(it.detail is None for it in w.canvas.items.values()), "al volver al 100 % se suelta el trozo nítido")
 w.set_doc(None)
+# Exportar con barra de progreso: se puede cancelar y no deja archivos a medias
+from modiffica import exportar  # noqa: E402
+carpeta = Path(tempfile.mkdtemp(prefix="modiffica-exportar-"))
+parar = lambda k, n: k < 2   # noqa: E731
+try:
+    exportar.export_images(largo, str(carpeta), "Largo", "png", 30, list(range(5)), parar)
+    cancelado = False
+except exportar.Cancelado:
+    cancelado = True
+check(cancelado and not list(carpeta.iterdir()), "cancelar la exportación de imágenes borra las que ya había hecho")
+vistos = []
+exportar.export_text(largo, str(carpeta / "t.txt"), list(range(5)), lambda k, n: vistos.append((k, n)) or True)
+check(vistos == [(k, 5) for k in range(5)] and (carpeta / "t.txt").is_file(), "la exportación avisa de por dónde va", vistos)
+bar = ui.Progress(w, "…", 5)
+check(bar(1, 5) and bar.dlg.value() == 1, "la barra de progreso avanza")
+bar.dlg.cancel()
+check(not bar(2, 5), "y «Cancelar» la para")
+bar.close()
 # Deshacer: las copias del PDF van a un archivo temporal, no a la memoria, y se borran cuando ya no hacen falta
 sdoc = D.Document(src.tobytes())
 sk = sdoc.pages[0]["key"]

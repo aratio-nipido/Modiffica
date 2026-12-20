@@ -6,7 +6,7 @@ from PySide6.QtCore import QBuffer, QIODevice, QPoint, QProcess, QRect, QSize, Q
 from PySide6.QtGui import QColor, QFont, QGuiApplication, QImage, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QColorDialog, QComboBox, QDialog, QFileDialog, QFrame,
                                QHBoxLayout, QInputDialog, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
-                               QMenu, QMessageBox, QSpinBox, QStackedWidget, QStyle, QStyledItemDelegate, QToolButton,
+                               QMenu, QMessageBox, QProgressDialog, QSpinBox, QStackedWidget, QStyle, QStyledItemDelegate, QToolButton,
                                QVBoxLayout, QWidget)
 from . import core, documento as D, encabezado, exportar, herramientas, idioma, inicio, marca, panel, relleno, sellos, style
 from .idioma import tr, trf
@@ -815,27 +815,35 @@ class Window(QMainWindow):
             inicio.show_in_folder(done[0])
 
     def export_to(self, opt, path):
-        """Hace la exportación (sin preguntar nada). Devuelve los archivos creados, o None si no se pudo."""
+        """Hace la exportación (sin preguntar nada), con barra de progreso. Devuelve los archivos creados, o None si no se
+        pudo o se canceló."""
         fmt = opt["fmt"]
         QApplication.setOverrideCursor(Qt.WaitCursor)
         pdf, error = self.doc.build(), None
+        pages = exportar.page_range(pdf, opt["first"], opt["last"])
+        bar = Progress(self, tr('Exportando…'), len(pages))
         try:
-            pages = exportar.page_range(pdf, opt["first"], opt["last"])
             if fmt in ("png", "jpg"):
-                done = exportar.export_images(pdf, str(Path(path).parent), Path(path).stem, fmt, opt["dpi"], pages)
+                done = exportar.export_images(pdf, str(Path(path).parent), Path(path).stem, fmt, opt["dpi"], pages, bar)
             elif fmt == "txt":
-                exportar.export_text(pdf, path, pages)
+                exportar.export_text(pdf, path, pages, bar)
                 done = [path]
             else:
-                exportar.export_docx(pdf, path, pages)
+                exportar.export_docx(pdf, path, pages, bar)
                 done = [path]
+        except exportar.Cancelado:
+            done = None
         except (OSError, RuntimeError) as e:
             error = e
         finally:
+            bar.close()
             pdf.close()
             QApplication.restoreOverrideCursor()
         if error is not None:
             QMessageBox.warning(self, core.APP, tr('No se pudo exportar: el archivo está abierto en otro programa o no tienes permiso.') + f"\n\n{error}")
+            return None
+        if done is None:
+            self.statusBar().showMessage(tr('Exportación cancelada.'), 4000)
             return None
         self.s.put("carpeta", str(Path(path).parent))
         return done
@@ -1087,6 +1095,8 @@ class Window(QMainWindow):
 
     def write(self, path):
         QApplication.setOverrideCursor(Qt.WaitCursor)
+        self.statusBar().showMessage(tr('Guardando…'))
+        QApplication.processEvents()             # que se vea el aviso antes de empezar
         try:
             self.keep_copy(path)
             self.doc.save(path)
@@ -1099,6 +1109,7 @@ class Window(QMainWindow):
             QMessageBox.warning(self, core.APP, tr('No se pudo guardar el PDF.') + f"\n\n{e}")
             return False
         QApplication.restoreOverrideCursor()
+        self.statusBar().clearMessage()
         self.s.add_recent(path)
         self.update_title()
         self.toast(trf('Guardado en {0}', path))
@@ -1313,9 +1324,11 @@ class Window(QMainWindow):
         if pr.printRange() == QPrinter.PageRange and pr.fromPage() > 0:
             first, last = pr.fromPage(), min(n, pr.toPage() or n)
         QApplication.setOverrideCursor(Qt.WaitCursor)
+        bar = Progress(self, tr('Imprimiendo…'), last - first + 1)
         try:
-            print_pdf(self.doc.build(), pr, first, last)
+            print_pdf(self.doc.build(), pr, first, last, bar)
         finally:
+            bar.close()
             QApplication.restoreOverrideCursor()
 
     def leave_for(self, program, args):
@@ -1327,6 +1340,28 @@ class Window(QMainWindow):
             self.unica.cerrar()                  # que la versión nueva no crea que este sigue abierto
         QProcess.startDetached(program, args, str(Path.home()))
         QApplication.instance().quit()
+
+
+class Progress:
+    """Barra de progreso con «Cancelar» para lo que va página a página (exportar, imprimir).
+    Solo sale si tarda más de medio segundo. Llamarla con (k, n) devuelve False si se ha cancelado."""
+
+    def __init__(self, parent, text, n):
+        self.dlg = QProgressDialog(text, tr('Cancelar'), 0, max(1, n), parent)
+        self.dlg.setWindowTitle(core.APP)
+        self.dlg.setWindowModality(Qt.WindowModal)
+        self.dlg.setMinimumDuration(500)
+        self.dlg.setAutoReset(False)
+        self.dlg.setValue(0)
+
+    def __call__(self, k, n):
+        self.dlg.setValue(min(k, self.dlg.maximum()))
+        QApplication.processEvents()
+        return not self.dlg.wasCanceled()
+
+    def close(self):
+        self.dlg.close()
+        self.dlg.deleteLater()
 
 
 def image_for_pdf(path):
@@ -1349,13 +1384,17 @@ def image_for_pdf(path):
     return img.width(), img.height(), bytes(buf.data())
 
 
-def print_pdf(pdf, printer, first, last):
-    """Imprime las páginas first..last (desde 1) de un PDF de PyMuPDF, cada una ajustada al papel."""
+def print_pdf(pdf, printer, first, last, progress=None):
+    """Imprime las páginas first..last (desde 1) de un PDF de PyMuPDF, cada una ajustada al papel.
+    `progress(k, n)` dice por dónde va; si devuelve False, se cancela lo que queda."""
     p = QPainter(printer)
     try:
         dpi = min(printer.resolution(), 300)
         area = QRect(0, 0, printer.width(), printer.height())
         for i in range(first - 1, last):
+            if progress is not None and not progress(i - first + 1, last - first + 1):
+                printer.abort()
+                break
             if i > first - 1:
                 printer.newPage()
             img = D.render_page(pdf[i], dpi / 72)
