@@ -108,7 +108,7 @@ jobs:
           # El título del instalador («Instalar - Modiffica 1.3») y sus Propiedades salen de este número.
           $version = (Select-String -Path modiffica\core.py -Pattern '^VERSION = "(.+)"').Matches[0].Groups[1].Value
           $info = (Get-Item dist\Instalar-Modiffica.exe).VersionInfo
-          if ($info.ProductVersion -ne $version) { Write-Error "El instalador dice $($info.ProductVersion) y el código $version."; exit 1 }
+          if ($info.ProductVersion.Trim() -ne $version) { Write-Error "El instalador dice $($info.ProductVersion.Trim()) y el código $version."; exit 1 }
           "Instalador: $($info.ProductName) $($info.ProductVersion) de $($info.CompanyName)"
 
       - name: Capturas del instalador (temporal)
