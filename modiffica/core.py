@@ -18,8 +18,13 @@ DEFAULTS = {
     "tema": "oscuro", "accent": "mango", "idioma": "auto", "updates": True, "skip_version": "",
     "recientes": [], "destacados": [], "carpetas": [], "carpeta": "", "zoom": "ancho", "panel": True,
     "fuente": "Arial", "tamano": 14, "color": "#000000", "negrita": False, "cursiva": False, "alinear": 0,
+    # Preferencias
+    "letra": "normal", "al_abrir": "inicio", "miniaturas": True, "guardar_recientes": True, "carpeta_fija": "", "copia": False,
 }
-CHOICES = {"tema": ("claro", "oscuro"), "idioma": tuple(k for k, _n in idioma.LANGS), "alinear": (0, 1, 2)}
+ZOOMS = ("ancho", "pagina", "50", "75", "100", "125", "150", "200")
+CHOICES = {"tema": ("claro", "oscuro", "sistema"), "idioma": tuple(k for k, _n in idioma.LANGS), "alinear": (0, 1, 2),
+           "letra": ("pequena", "normal", "grande"), "al_abrir": ("inicio", "ultimo"), "zoom": ZOOMS}
+KEEP = ("recientes", "destacados", "carpetas", "carpeta", "skip_version")   # lo que no borra «Restablecer»
 LIMITS = {"tamano": (4, 200)}
 
 
@@ -57,7 +62,24 @@ class Settings(dict):
         except OSError:
             pass
 
+    def folder(self):
+        """Carpeta en la que empiezan Abrir, Guardar como… : la elegida en Preferencias o la última usada."""
+        fixed = self["carpeta_fija"]
+        if fixed and os.path.isdir(fixed):
+            return fixed
+        docs = Path.home() / "Documents"
+        return self["carpeta"] or str(docs if docs.is_dir() else Path.home())
+
+    def reset(self):
+        """Vuelve a las preferencias de fábrica; conserva recientes, destacados y carpetas."""
+        keep = {k: self[k] for k in KEEP}
+        self.clear()
+        self.update(json.loads(json.dumps(DEFAULTS)), **keep)
+        self.put("tema", DEFAULTS["tema"])
+
     def add_recent(self, path):
+        if not self["guardar_recientes"]:
+            return
         rec = [p for p in self["recientes"] if os.path.normcase(p) != os.path.normcase(path)]
         self.put("recientes", [path, *rec][:30])
 

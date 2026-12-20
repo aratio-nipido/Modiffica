@@ -1,3 +1,4 @@
+import re
 from PySide6.QtCore import QByteArray, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
@@ -100,7 +101,10 @@ def logo():
     return i
 
 
-def qss(theme, accent, folder):
+SIZES = {"pequena": .93, "normal": 1.0, "grande": 1.15}     # tamaño de la letra de la interfaz
+
+
+def qss(theme, accent, folder, size="normal"):
     c = colors(theme, accent)
     # Qt solo admite flechas y marcas desde archivo.
     folder.mkdir(parents=True, exist_ok=True)
@@ -109,10 +113,11 @@ def qss(theme, accent, folder):
         f.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2.8" '
                      f'stroke-linecap="round" stroke-linejoin="round"><path d="{path}"/></svg>', "utf-8")
         c[name] = f.as_posix()
-    return """
+    out = """
 * { font-family: "Segoe UI Variable Text","Segoe UI","Noto Sans","DejaVu Sans"; font-size: 14px; color: %(text)s; }
 QMainWindow, QDialog, QStackedWidget > QWidget, QScrollArea, #scroll { background: %(bg)s; border: none; }
 QLabel { background: transparent; }
+#prefpage { background: %(bg)s; }
 #side { background: %(side)s; }
 #side QPushButton { color: %(dim)s; background: transparent; border: 1px solid transparent; text-align: left; padding: 11px 12px; border-radius: 9px; font-weight: 600; }
 #side QPushButton:hover { background: %(hover)s; color: %(text)s; }
@@ -240,3 +245,5 @@ QToolTip { background: %(panel)s; color: %(text)s; border: 1px solid %(line)s; }
 #editor { background: rgba(255,255,255,235); color: black; border: 1.5px dashed %(accent)s; border-radius: 0; padding: 0; selection-background-color: %(accent)s; }
 #swatch { border: 1px solid %(line)s; border-radius: 6px; min-width: 22px; max-width: 22px; min-height: 22px; max-height: 22px; padding: 0; }
 """ % c
+    k = SIZES.get(size, 1.0)
+    return out if k == 1.0 else re.sub(r"font-size: (\d+)px", lambda m: f"font-size: {round(int(m[1]) * k)}px", out)

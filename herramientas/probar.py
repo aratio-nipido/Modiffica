@@ -16,7 +16,7 @@ from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import QApplication
 
 app = QApplication([])
-from modiffica import documento as D, ui  # noqa: E402  (después de crear la aplicación)
+from modiffica import documento as D, style, ui  # noqa: E402  (después de crear la aplicación)
 
 
 def check(ok, what, detail=""):
@@ -157,4 +157,89 @@ check(mdlg.ok.isEnabled() and not mdlg.preview.pixmap().isNull(), "ventana de ma
 mdlg.text.setText("  ")
 mdlg.update_preview()
 check(not mdlg.ok.isEnabled(), "sin texto no se puede aplicar la marca")
+# Preferencias
+from modiffica import core, preferencias, ingles  # noqa: E402
+check(core.clean({"tema": "rosa", "zoom": "33", "letra": "grande", "al_abrir": "ultimo", "copia": "si"}) == {"letra": "grande", "al_abrir": "ultimo"},
+      "las preferencias guardadas con valores raros se ignoran")
+w.set_doc(None)
+pd = preferencias.PrefsDialog(w)
+for key, _n in preferencias.PAGES:
+    pd.show_page(key)
+check(pd.stack.count() == len(preferencias.PAGES) and pd.current == "acerca", "la ventana de Preferencias abre todas sus secciones")
+check(all(n in ingles.TEXTOS for _k, n in preferencias.PAGES), "las secciones de Preferencias están traducidas")
+pd.theme.setCurrentIndex(pd.theme.findData("claro"))
+check(w.s["tema"] == "claro" and w.colors["bg"] == "#F1F3F3", "cambiar el tema")
+pd.theme.setCurrentIndex(pd.theme.findData("sistema"))
+check(w.s["tema"] == "sistema" and w.theme() in ("claro", "oscuro"), "tema como el de Windows")
+pd.accents.buttons()[2].click()
+check(w.s["accent"] == list(style.ACCENTS)[2] and w.colors["accent"] == style.ACCENTS[w.s["accent"]][1], "cambiar el color de acento")
+pd.size.setCurrentIndex(pd.size.findData("grande"))
+check("font-size: 16px" in app.styleSheet(), "letra más grande en la interfaz")
+pd.size.setCurrentIndex(pd.size.findData("normal"))
+check("font-size: 14px" in app.styleSheet(), "letra normal en la interfaz")
+pd.zoom.setCurrentIndex(pd.zoom.findData("100"))
+w.open_path(str(out), asked=True)
+check(w.canvas.fit is False and abs(w.canvas.zoom - 1) < .001, "abrir con zoom al 100 %")
+pd.zoom.setCurrentIndex(pd.zoom.findData("pagina"))
+w.open_path(str(out), asked=True)
+check(w.canvas.fit == "pagina", "abrir con la página entera a la vista")
+pd.thumbs.setChecked(False)
+check(w.thumbs.isHidden() and not w.s["miniaturas"], "ocultar las miniaturas")
+pd.thumbs.setChecked(True)
+check(not w.thumbs.isHidden(), "mostrar las miniaturas")
+pd.panel.setChecked(False)
+check(not w.s["panel"] and w.panel.isHidden(), "ocultar el panel Editar desde Preferencias")
+pd.panel.setChecked(True)
+fixed = Path(os.environ["MODIFFICA_DATA"]) / "fija"
+fixed.mkdir()
+pd.set_folder(str(fixed))
+check(w.s.folder() == str(fixed), "carpeta fija para abrir y guardar")
+pd.set_folder("")
+check(w.s.folder() == w.s["carpeta"], "volver a usar la última carpeta")
+pd.font.setCurrentIndex(pd.font.findData("Georgia"))
+pd.tsize.setValue(22)
+pd.bold.setChecked(True)
+pd.align.setCurrentIndex(2)
+st = w.current_style()
+check(st["font"] == "Georgia" and st["size"] == 22 and st["bold"] and st["align"] == 2 and w.p_font.currentData() == "Georgia",
+      "elegir cómo empieza el texto nuevo")
+pd.remember.setChecked(False)
+w.s.add_recent("/no/existe.pdf")
+check("/no/existe.pdf" not in w.s["recientes"], "no recordar los PDF abiertos")
+pd.remember.setChecked(True)
+pd.clear_recent()
+check(w.s["recientes"] == [], "borrar la lista de recientes")
+# copia del original al guardar encima
+pd.copy.setChecked(True)
+orig = Path(os.environ["MODIFFICA_DATA"]) / "copia.pdf"
+orig.write_bytes(out.read_bytes())
+w.open_path(str(orig), asked=True)
+w.doc.rotate({w.doc.pages[0]["key"]}, 90)
+w.save()
+w.doc.rotate({w.doc.pages[0]["key"]}, 90)
+w.save()
+kept = orig.with_name("copia (original).pdf")
+check(kept.read_bytes() == out.read_bytes() and not orig.with_name("copia (original 2).pdf").exists(),
+      "guardar una copia del original (solo la primera vez)")
+pd.copy.setChecked(False)
+# Actualizar
+class FakeUp:  # noqa: E301
+    new = {"version": "9.9"}
+w.updater = FakeUp()
+pd.up_refresh()
+check(not pd.b_update.isHidden() and "9.9" in pd.up_msg.text(), "Preferencias ofrece «Actualizar ahora» si hay versión nueva")
+w.updater = None
+w.s.put("skip_version", "9.9")
+pd.up_refresh()
+check(not pd.b_unskip.isHidden() and pd.b_update.isHidden(), "se ve la versión saltada")
+pd.unskip()
+check(w.s["skip_version"] == "", "volver a avisar de la versión saltada")
+# restablecer
+w.s.put("recientes", [str(out)])
+w.s.reset()
+check(w.s["tema"] == core.DEFAULTS["tema"] and w.s["fuente"] == "Arial" and w.s["recientes"] == [str(out)] and w.s["zoom"] == "ancho",
+      "restablecer preferencias sin perder los recientes")
+check(core.clean(__import__("json").loads((Path(os.environ["MODIFFICA_DATA"]) / "ajustes.json").read_text("utf-8")))["recientes"] == [str(out)],
+      "lo restablecido queda guardado")
+pd.close()
 print("Todo bien.")
