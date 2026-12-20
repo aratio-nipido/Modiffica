@@ -300,11 +300,11 @@ class PrefsDialog(QDialog):
         self.b_update = button(tr('Actualizar ahora'), self.update_now, True)
         v.addLayout(row(self.b_check, self.b_update, None))
         v.addSpacing(8)
-        self.auto = self.check_box(tr('Buscar actualizaciones automáticamente (al abrir y cada 12 horas)'), self.s["updates"],
-                                   lambda on: self.s.put("updates", on))
+        self.auto = self.check_box(tr('Actualizar Modiffica automáticamente'), self.s["updates"], self.set_auto)
         v.addWidget(self.auto)
-        v.addWidget(label(tr('Cuando hay una versión nueva aparece el botón «Actualizar» arriba a la derecha. '
-                             'Se descarga solo lo necesario y tus ajustes se conservan.'), "dim", True))
+        v.addWidget(label(tr('Cada vez que abres Modiffica (y cada 12 horas) mira si hay una versión nueva. Si la hay, la descarga sin molestarte '
+                             'y la instala al cerrar el programa, nunca con cambios sin guardar. Tus ajustes se conservan.'), "dim", True))
+        v.addWidget(label(tr('Si la versión nueva necesita el instalador completo, te avisa con el botón «Actualizar» arriba a la derecha.'), "dim", True))
         self.skipped = label("", "dim", True)
         self.b_unskip = button(tr('Volver a avisarme'), self.unskip)
         v.addLayout(row(self.skipped, self.b_unskip, None))
@@ -319,7 +319,10 @@ class PrefsDialog(QDialog):
         new = up.new if up else None
         self.b_check.setEnabled(bool(up))
         self.b_update.setVisible(bool(new))
-        if new:
+        if new and up.waiting():
+            self.up_msg.setText(trf('La versión {0} ya está descargada: se instalará al cerrar Modiffica. '
+                                    'Pulsa «Actualizar ahora» para reiniciar ya.', new["version"]))
+        elif new:
             self.up_msg.setText(trf('Hay una versión nueva: {0}', new["version"]))
         elif not up:
             self.up_msg.setText(tr('Las actualizaciones no están disponibles en este equipo.'))
@@ -332,6 +335,12 @@ class PrefsDialog(QDialog):
         if text:
             self.up_msg.setText(text)
         self.up_refresh()
+
+    def set_auto(self, on):
+        self.s.put("updates", on)
+        up = self.win.updater
+        if on and up and up.new:
+            up.prefetch()
 
     def check(self):
         self.show_page("actualizar")

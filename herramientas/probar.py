@@ -6,6 +6,8 @@ Uso:  python herramientas/probar.py
 import os, sys, tempfile
 from pathlib import Path
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # la consola de Windows (cp1252) no sabe escribir «✕»
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("MODIFFICA_DATA", tempfile.mkdtemp(prefix="modiffica-prueba-"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -739,9 +741,88 @@ pd.copy.setChecked(False)
 # Actualizar
 class FakeUp:  # noqa: E301
     new = {"version": "9.9"}
-w.updater = FakeUp()
+
+    def waiting(self):
+        return False
+w.updater = FakeUp()  # noqa: E305
 pd.up_refresh()
 check(not pd.b_update.isHidden() and "9.9" in pd.up_msg.text(), "Preferencias ofrece «Actualizar ahora» si hay versión nueva")
+check(core.DEFAULTS["updates"] and pd.auto.isChecked(), "actualizar solo viene activado de forma predeterminada")
+# Actualizar solo: se descarga sin molestar y se instala al cerrar (o al abrir, si no se llegó a instalar)
+import hashlib, json, shutil, zipfile  # noqa: E402
+from modiffica import updater as U  # noqa: E402
+raiz = Path(tempfile.mkdtemp(prefix="modiffica-raiz-"))
+shutil.copytree(core.ROOT / "modiffica", raiz / "modiffica", ignore=shutil.ignore_patterns("__pycache__"))
+codigo = {f"modiffica/{n}": (core.ROOT / "modiffica" / n).read_bytes() for n in ("ui.py", "core.py")}
+codigo["modiffica/core.py"] = codigo["modiffica/core.py"].replace(f'VERSION = "{core.VERSION}"'.encode(), b'VERSION = "9.9"')
+paq = Path(tempfile.mkdtemp()) / U.SMALL
+with zipfile.ZipFile(paq, "w") as z:
+    z.writestr("manifiesto.json", json.dumps({"version": "9.9", "runtime": core.RUNTIME,
+                                              "files": {n: hashlib.sha256(b).hexdigest() for n, b in codigo.items()}}))
+    for n, b in codigo.items():
+        z.writestr(n, b)
+datos = paq.read_bytes()
+sha = hashlib.sha256(datos).hexdigest()
+nueva = {"version": "9.9", "notes": "", "files": {U.SMALL: {"url": U.FILES + "9.9/" + U.SMALL, "sha": sha, "size": len(datos)}}}
+
+
+class Resp:  # noqa: E301
+    def __init__(self, data, err=U.QNetworkReply.NoError):
+        self.data, self.err = data, err
+
+    def error(self):
+        return self.err
+
+    def readAll(self):
+        return self.data
+
+    def deleteLater(self):
+        pass
+
+
+up = U.Updater(w, wait=10 ** 8)  # noqa: E305
+up.new = nueva
+check(not up.waiting() and U.pending() is None, "al principio no hay nada descargado")
+up.dl = Resp(datos[:-1] + b"x")
+up.fetched(nueva)
+check(U.pending() is None and not up.waiting(), "una descarga dañada no se guarda")
+up.dl = Resp(b"", U.QNetworkReply.HostNotFoundError)
+up.fetched(nueva)
+check(U.pending() is None, "sin internet no pasa nada")
+listo = []
+up.ready.connect(lambda: listo.append(1))
+up.dl = Resp(datos)
+up.fetched(nueva)
+check(up.waiting() and listo and U.pending()["version"] == "9.9", "la versión nueva se descarga en segundo plano y espera")
+w.updater = up
+pd.up_refresh()
+check(pd.up_msg.text() == ui.trf('La versión {0} ya está descargada: se instalará al cerrar Modiffica. '
+                                 'Pulsa «Actualizar ahora» para reiniciar ya.', "9.9") and not pd.b_update.isHidden(), "Preferencias dice que ya está descargada y ofrece reiniciar ya", pd.up_msg.text())
+w.updater = None
+w.left = True
+ui.update_on_close(w)
+check(U.pending() is not None, "si se reinicia para actualizar, al cerrar no instala nada más")
+del w.left
+w.s.put("updates", False)
+ui.update_on_close(w)
+check(U.pending() is not None, "con la opción quitada no instala nada al cerrar")
+w.s.put("updates", True)
+check(U.apply_pending(raiz) and b'VERSION = "9.9"' in (raiz / "modiffica" / "core.py").read_bytes()
+      and (raiz / "modiffica.anterior" / "ui.py").exists() and U.pending() is None and not U.PENDING.exists(),
+      "la versión descargada se instala (guardando la anterior) y no se vuelve a instalar")
+check(not U.apply_pending(raiz), "si no hay nada descargado, no hace nada")
+U.keep_pending("9.9", sha, datos[:100])
+check(U.pending() is None and not U.apply_pending(raiz) and not U.PENDING.exists(), "un archivo pendiente dañado se descarta")
+U.keep_pending(core.VERSION, hashlib.sha256(datos).hexdigest(), datos)
+check(not U.apply_pending(raiz) and not U.PENDING.exists(), "una versión que no es más nueva no se instala")
+sys.argv.append("--actualizado")
+U.keep_pending("9.9", sha, datos)
+check(not ui.update_on_start() and U.PENDING.exists(), "recién actualizado, no vuelve a instalar al abrir")
+sys.argv.remove("--actualizado")
+shutil.rmtree(U.PENDING)
+check(not ui.update_on_start(), "al abrir sin nada descargado, abre normal")
+up.timer.stop()
+up.deleteLater()
 w.updater = None
 w.s.put("skip_version", "9.9")
 pd.up_refresh()

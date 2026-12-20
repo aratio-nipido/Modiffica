@@ -1282,6 +1282,7 @@ class Window(QMainWindow):
 
     def leave_for(self, program, args):
         """Cierra Modiffica y abre otro programa (el instalador o la versión nueva)."""
+        self.left = True                         # que al cerrar no se instale nada más por detrás
         if self.doc:
             self.doc.dirty = False
         if getattr(self, "unica", None):
@@ -1350,6 +1351,10 @@ def main():
         unica = U.Servidor(app)
     except Exception:                            # si algo falla aquí, mejor abrir otra ventana que no abrir ninguna
         unica = None
+    if update_on_start():                        # con la ventana de otro Modiffica abierta ya habría salido arriba
+        if unica:
+            unica.cerrar()
+        return 0                                 # se abre la versión nueva en su lugar
     early = []                                   # si alguien abre Modiffica otra vez durante la animación
     if unica:
         def wait(files):
@@ -1384,7 +1389,38 @@ def main():
         QTimer.singleShot(0, lambda: w.open_path(files[0], asked=True))
     if early:
         QTimer.singleShot(0, lambda: w.bring_front(early[-1]))
-    if "--actualizado" in sys.argv:
-        w.toast(trf('Modiffica actualizado a la versión {0}.', core.VERSION))
+    seen = w.s["version_vista"]
+    if seen != core.VERSION:                     # vale igual si se actualizó al cerrar, al abrir o con el instalador
+        if seen or "--actualizado" in sys.argv:
+            QTimer.singleShot(arranque.TOTAL, lambda: w.toast(trf('Modiffica actualizado a la versión {0}.', core.VERSION)))
+        w.s.put("version_vista", core.VERSION)
     QTimer.singleShot(20000, lambda: [shutil.rmtree(p, ignore_errors=True) for p in (core.ROOT / "modiffica.anterior", core.DATA / "actualizacion")])
-    return app.exec()
+    code = app.exec()
+    update_on_close(w)
+    return code
+
+
+def update_on_start():
+    """Si quedó una versión descargada sin instalar (p. ej. se apagó el equipo con Modiffica abierto), se instala antes de
+    abrir la ventana y se abre la nueva. True si se ha hecho."""
+    try:
+        from . import updater
+        if "--actualizado" in sys.argv or not updater.PENDING.exists() or not core.Settings()["updates"] or not updater.apply_pending():
+            return False
+    except Exception:
+        return False
+    QProcess.startDetached(sys.executable, ["-s", str(core.ROOT / "Modiffica.pyw"), "--actualizado", *sys.argv[1:]], str(Path.home()))
+    return True
+
+
+def update_on_close(w):
+    """Al cerrar Modiffica, instala la versión que se descargó mientras estaba abierto: la próxima vez ya se abre la nueva."""
+    try:
+        from . import updater
+        if getattr(w, "left", False) or not w.s["updates"] or not updater.PENDING.exists():
+            return
+        if w.unica:
+            w.unica.cerrar()                     # si alguien abre Modiffica justo ahora, que no espere a este
+        updater.apply_pending()
+    except Exception:
+        pass
