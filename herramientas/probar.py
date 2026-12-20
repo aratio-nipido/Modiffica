@@ -549,6 +549,50 @@ check(abs(ov.colors["stroke"][2] - 0x6F / 0xFF * 0 - 0xDB / 255) < .01 and w.can
 w.show_panel(True, "editar")
 w.hide()
 
+# Exportar
+import zipfile  # noqa: E402
+from modiffica import exportar  # noqa: E402
+esrc = pymupdf.open()
+ep = esrc.new_page()
+ep.insert_text((72, 80), "Titulo del informe", fontsize=22, fontname="hebo")
+ep.insert_textbox(pymupdf.Rect(72, 100, 520, 200), "Un párrafo largo que ocupa varias líneas y que en Word tiene que salir "
+                  "como un solo párrafo, con acentos (ñ, á) y signos <raros> & cosas.", fontsize=11)
+ep.insert_text((72, 230), "Rojo en cursiva", fontsize=12, fontname="heit", color=(.8, 0, 0))
+ep.insert_image(pymupdf.Rect(72, 260, 252, 380), stream=bytes(buf.data()))
+esrc.new_page().insert_text((72, 80), "Segunda pagina", fontsize=12)
+w.set_doc(D.Document(esrc.tobytes()))
+k_e = w.doc.pages[0]["key"]
+w.doc.add(k_e, dict(kind="texto", text="Añadido con Modiffica", rect=[300, 500, 500, 520], rot=0, font="Arial", size=12.0,
+                    color="#000000", bold=False, italic=False, align=0))
+dlg = exportar.ExportDialog(w)
+check(dlg.first.maximum() == 2 and dlg.last.value() == 2 and dlg.fmt() == "docx" and dlg.dpi.isHidden() is not None, "ventana de exportar")
+dlg.group.button(0).setChecked(True)
+check(dlg.value()["fmt"] == "png" and not dlg.dpi.isHidden() and dlg.note.isHidden(), "elegir imágenes muestra la calidad")
+dlg.close()
+ed_ = Path(os.environ["MODIFFICA_DATA"]) / "exportar"
+ed_.mkdir()
+done = w.export_to(dict(fmt="png", first=1, last=2, dpi=96), str(ed_ / "Informe.png"))
+check([Path(p_).name for p_ in done] == ["Informe-1.png", "Informe-2.png"] and abs(QImage(done[0]).width() - 595 * 96 / 72) <= 1,
+      "exportar cada página como imagen PNG", done)
+done = w.export_to(dict(fmt="jpg", first=2, last=2, dpi=150), str(ed_ / "Informe.jpg"))
+check([Path(p_).name for p_ in done] == ["Informe-2.jpg"] and not QImage(done[0]).isNull(), "exportar solo algunas páginas a JPG")
+done = w.export_to(dict(fmt="txt", first=1, last=2, dpi=96), str(ed_ / "Informe.txt"))
+txt = Path(done[0]).read_text("utf-8")
+check("Titulo del informe" in txt and "Segunda pagina" in txt and "Añadido con Modiffica" in txt, "exportar a texto (con lo añadido)")
+done = w.export_to(dict(fmt="docx", first=1, last=2, dpi=96), str(ed_ / "Informe.docx"))
+with zipfile.ZipFile(done[0]) as z_:
+    names_ = z_.namelist()
+    xml_ = z_.read("word/document.xml").decode("utf-8")
+import xml.dom.minidom  # noqa: E402
+xml.dom.minidom.parseString(xml_)
+check("word/document.xml" in names_ and any(n_.startswith("word/media/") for n_ in names_) and "[Content_Types].xml" in names_,
+      "exportar a Word: un .docx con sus partes e imágenes", names_)
+check("Titulo del informe" in xml_ and "<w:b/>" in xml_ and "<w:i/>" in xml_ and 'w:val="CC0000"' in xml_ and 'w:val="44"' in xml_
+      and "&lt;raros&gt; &amp; cosas" in xml_ and 'w:type="page"' in xml_, "en Word se conservan negrita, cursiva, color, tamaño y saltos de página")
+check(xml_.count("Un párrafo largo") == 1 and "<w:p>" in xml_ and xml_.count("<w:p>") < 12, "las líneas de un párrafo se juntan en un solo párrafo")
+w.doc.dirty = False
+w.hide()
+
 # Preferencias
 from modiffica import core, preferencias, ingles  # noqa: E402
 check(core.clean({"tema": "rosa", "zoom": "33", "letra": "grande", "al_abrir": "ultimo", "copia": "si"}) == {"letra": "grande", "al_abrir": "ultimo"},

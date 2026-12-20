@@ -501,6 +501,7 @@ def build_menu(win):
     m.addSeparator()
     act(m, tr('&Guardar'), win.save, "Ctrl+S", True)
     act(m, tr('Guardar c&omo…'), win.save_as, "Shift+Ctrl+S", True)
+    act(m, tr('&Exportar a Word, texto o imagen…'), win.export, None, True)
     act(m, tr('&Imprimir…'), win.print_doc, "Ctrl+P", True)
     act(m, tr('Cerrar el arc&hivo'), win.close_doc, "Ctrl+W", True)
     m.addSeparator()

@@ -281,4 +281,20 @@ TEXTOS = {
     "Página {0} · {1}": "Page {0} · {1}", "Texto del comentario:": "Comment text:", "Ir a la página": "Go to the page",
     "Aún no hay comentarios. Elige una herramienta de arriba.": "No comments yet. Pick a tool above.",
     "Resaltado": "Highlight", "Subrayado": "Underline", "Tachado": "Strikethrough", "Dibujo": "Drawing", "Sello": "Stamp",
+    # Exportar
+    "Exportar un PDF": "Export a PDF", "Imágenes PNG (una por página, la mejor calidad)": "PNG images (one per page, best quality)",
+    "Imágenes JPG (una por página, ocupan menos)": "JPG images (one per page, smaller files)",
+    "Texto (.txt): solo las letras, sin formato": "Text (.txt): just the words, no formatting",
+    "Word (.docx): el texto con su estilo y las imágenes, para seguir editándolo": "Word (.docx): the text with its style and the images, to keep editing it",
+    "En Word se conservan el texto, las negritas, los tamaños y las imágenes. Las columnas y las tablas pueden cambiar de sitio.":
+        "Word keeps the text, bold, sizes and images. Columns and tables may move around.",
+    "Exportar…": "Export…", "Convierte este PDF a otro formato. El PDF no cambia.": "Converts this PDF to another format. The PDF doesn't change.",
+    "Pantalla (96 ppp)": "Screen (96 dpi)", "Buena (150 ppp)": "Good (150 dpi)", "Para imprimir (300 ppp)": "For printing (300 dpi)",
+    "Calidad": "Quality", "Páginas: de la": "Pages: from", "a la": "to",
+    "A Word, a texto o cada página como imagen PNG o JPG.": "To Word, to text or each page as a PNG or JPG image.",
+    "convertir word docx imagen png jpg jpeg texto txt guardar como": "convert word docx image png jpg jpeg text txt save as",
+    "&Exportar a Word, texto o imagen…": "&Export to Word, text or image…", "Exportar como": "Export as",
+    "Exportado: {0}": "Exported: {0}", "{0} imágenes exportadas en {1}": "{0} images exported to {1}",
+    "Imagen PNG": "PNG image", "Imagen JPG": "JPG image", "Documento de Word": "Word document",
+    "No se pudo exportar: el archivo está abierto en otro programa o no tienes permiso.": "Could not export: the file is open in another program or you don't have permission.",
 }
