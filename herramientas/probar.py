@@ -66,4 +66,31 @@ check(len(res[0].get_images()) == 1, "la imagen se guarda")
 w = ui.Window()
 w.open_path(str(out), asked=True)
 check(w.doc is not None and len(w.doc.pages) == 2, "abrir en la ventana")
+
+# Crear y combinar
+check(pymupdf.open(stream=D.blank_pdf()).page_count == 1, "crear un PDF en blanco")
+pdf = pymupdf.open(stream=D.images_pdf([(40, 20, bytes(buf.data())), (20, 40, bytes(buf.data()))]))
+check(pdf.page_count == 2 and pdf[0].rect.width > pdf[0].rect.height and len(pdf[1].get_images()) == 1,
+      "crear un PDF a partir de imágenes")
+both = pymupdf.open(stream=D.combine_pdfs([str(out), str(out)]))
+check(both.page_count == 4, "combinar archivos", both.page_count)
+
+# Pantalla de inicio
+w.doc.dirty = False
+w.close_doc()
+check(w.doc is None and w.stack.currentIndex() == 0, "cerrar el PDF vuelve al inicio")
+w.home.show_section("recientes")
+check(w.home.list.topLevelItemCount() == 1, "el inicio muestra los recientes", w.home.list.topLevelItemCount())
+w.home.toggle_star([str(out)])
+w.home.show_section("destacados")
+check(w.home.list.topLevelItemCount() == 1, "destacar un archivo")
+w.s.put("carpetas", [str(out.parent)])
+w.home.fill_extra()
+w.home.show_section("carpeta:" + str(out.parent))
+check(w.home.list.topLevelItemCount() >= 1, "ver los PDF de una carpeta añadida")
+w.new_doc(D.blank_pdf(), "Documento.pdf")
+check(w.doc is not None and w.doc.dirty and w.doc.path is None and w.b_tab.text(), "un PDF nuevo se abre sin guardar")
+w.show_home()
+check(w.stack.currentIndex() == 0 and w.doc is not None, "ir al inicio sin cerrar el PDF")
+w.b_menu.menu().aboutToShow.emit()
 print("Todo bien.")

@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QColo
                                QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
                                QMenu, QMessageBox, QSpinBox, QStackedWidget, QStyle, QStyledItemDelegate, QToolButton,
                                QVBoxLayout, QWidget)
-from . import core, documento as D, idioma, style
+from . import core, documento as D, idioma, inicio, style
 from .idioma import tr, trf
 from .lienzo import Canvas
 from .piezas import button, combo, label, row
@@ -142,69 +142,6 @@ def QItemSelectionModel_Current():
     return QItemSelectionModel.ClearAndSelect | QItemSelectionModel.Current
 
 
-class Welcome(QWidget):
-    def __init__(self, win):
-        super().__init__()
-        self.win = win
-        self.setObjectName("welcome")
-        self.setAttribute(Qt.WA_StyledBackground)
-        outer = QVBoxLayout(self)
-        outer.addStretch(2)
-        box = QWidget()
-        box.setObjectName("drop")
-        box.setAttribute(Qt.WA_StyledBackground)
-        box.setFixedWidth(560)
-        v = QVBoxLayout(box)
-        v.setContentsMargins(40, 36, 40, 32)
-        v.setSpacing(10)
-        logo = QLabel()
-        logo.setPixmap(style.pix(style.LOGO, 76))
-        logo.setAlignment(Qt.AlignCenter)
-        v.addWidget(logo)
-        t = label(core.APP, "h1")
-        t.setAlignment(Qt.AlignCenter)
-        v.addWidget(t)
-        sub = label(tr('Edita tus PDF: cambia o añade textos, pon imágenes y organiza las páginas.'), "dim", True)
-        sub.setAlignment(Qt.AlignCenter)
-        v.addWidget(sub)
-        v.addSpacing(10)
-        go = button(tr('Abrir un PDF'), win.open_dialog, True)
-        go.setIcon(style.icon("abrir", "#000000"))
-        go.setMinimumHeight(42)
-        self.go = go
-        v.addLayout(row(None, go, None))
-        hint = label(tr('o arrastra el archivo aquí'), "dim")
-        hint.setAlignment(Qt.AlignCenter)
-        v.addWidget(hint)
-        self.recent_box = QVBoxLayout()
-        self.recent_box.setSpacing(2)
-        v.addSpacing(8)
-        v.addLayout(self.recent_box)
-        outer.addLayout(row(None, box, None))
-        outer.addStretch(3)
-        brand = label(trf('{0} · de {1}', core.APP + " " + core.VERSION, core.BRAND), "dim")
-        brand.setAlignment(Qt.AlignCenter)
-        outer.addWidget(brand)
-
-    def refresh(self):
-        while self.recent_box.count():
-            w = self.recent_box.takeAt(0).widget()
-            if w:
-                w.deleteLater()
-        rec = [p for p in self.win.s["recientes"] if os.path.isfile(p)]
-        if not rec:
-            return
-        self.recent_box.addWidget(label(tr('Abiertos hace poco'), "h3"))
-        for p in rec[:5]:
-            b = button(f"{Path(p).name}   —   {Path(p).parent}", lambda p=p: self.win.open_path(p))
-            b.setObjectName("recent")
-            b.setIcon(style.icon("pagina", self.win.colors["dim"]))
-            b.setToolTip(p)
-            fm = b.fontMetrics()
-            b.setText(fm.elidedText(b.text(), Qt.ElideMiddle, 440))
-            self.recent_box.addWidget(b)
-
-
 class Window(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -214,13 +151,19 @@ class Window(QMainWindow):
         self.resize(1280, 860)
         self.setMinimumSize(820, 560)
         self.setAcceptDrops(True)
+        central = QWidget()
+        cv = QVBoxLayout(central)
+        cv.setContentsMargins(0, 0, 0, 0)
+        cv.setSpacing(0)
+        cv.addWidget(inicio.build_top(self))
         self.stack = QStackedWidget()
-        self.setCentralWidget(self.stack)
-        self.welcome = Welcome(self)
-        self.stack.addWidget(self.welcome)
+        cv.addWidget(self.stack, 1)
+        self.setCentralWidget(central)
+        self.home = inicio.Home(self)
+        self.stack.addWidget(self.home)
         self.stack.addWidget(self.build_editor())
         self.apply_style()
-        self.welcome.refresh()
+        self.show_home()
         self.update_title()
         self.statusBar().setSizeGripEnabled(False)
         self.shortcuts()
@@ -288,18 +231,11 @@ class Window(QMainWindow):
             zm.addAction(f"{z} %", lambda z=z: self.canvas.set_zoom(z / 100))
         self.zoom_btn.setMenu(zm)
         self.b_zin = self.tool_button("mas", tr('Acercar'), lambda: self.canvas.step_zoom(True), key=QKeySequence.ZoomIn)
-        self.b_update = QToolButton()
-        self.b_update.setText(tr('Actualizar'))
-        self.b_update.setObjectName("main")
-        self.b_update.setProperty("label", True)
-        self.b_update.clicked.connect(lambda: self.updater and self.updater.offer())
-        self.b_update.hide()
-        self.b_settings = self.tool_button("ajustes", tr('Ajustes'), self.open_settings)
         for w in (self.b_open, self.b_save, separator(), *self.tools.values(), self.b_image, separator(),
                   self.b_rl, self.b_rr, self.b_del, separator(), self.b_undo, self.b_redo):
             h.addWidget(w)
         h.addStretch()
-        for w in (self.page_box, self.page_count, separator(), self.b_zout, self.zoom_btn, self.b_zin, separator(), self.b_update, self.b_settings):
+        for w in (self.page_box, self.page_count, separator(), self.b_zout, self.zoom_btn, self.b_zin):
             h.addWidget(w)
         v.addWidget(bar)
         v.addWidget(self.build_props())
@@ -368,14 +304,18 @@ class Window(QMainWindow):
                         (QKeySequence.Undo, self.undo), (QKeySequence.Redo, self.redo), ("Ctrl+Y", self.redo),
                         (QKeySequence.ZoomIn, lambda: self.canvas.step_zoom(True)), ("Ctrl+=", lambda: self.canvas.step_zoom(True)),
                         (QKeySequence.ZoomOut, lambda: self.canvas.step_zoom(False)), ("Ctrl+0", lambda: self.canvas.fit_width()),
+                        ("Ctrl+P", self.print_doc), ("Ctrl+W", self.close_doc), ("Ctrl+K", self.open_settings),
+                        ("Ctrl+Q", self.close), ("Ctrl+N", self.create_blank),
                         ("T", lambda: self.set_tool("texto")), ("E", lambda: self.set_tool("cambiar")), ("I", self.insert_image)):
             sc = QShortcut(QKeySequence(key), self)
             sc.setContext(Qt.WindowShortcut)
-            sc.activated.connect(lambda fn=fn: self.shortcut(fn))
+            sc.activated.connect(lambda fn=fn, plain=isinstance(key, str) and len(key) == 1: self.shortcut(fn, plain))
 
-    def shortcut(self, fn):
-        if self.canvas.editing or isinstance(QApplication.focusWidget(), (QLineEdit, QSpinBox)):
+    def shortcut(self, fn, plain=False):
+        if self.canvas.editing or plain and isinstance(QApplication.focusWidget(), (QLineEdit, QSpinBox)):
             return                                       # escribiendo: las letras son texto
+        if plain and self.stack.currentIndex() != 1:
+            return                                       # T, E, I solo con el PDF a la vista
         fn()
 
     # ---------- aspecto ----------
@@ -384,10 +324,9 @@ class Window(QMainWindow):
         QApplication.instance().setStyleSheet(style.qss(self.s["tema"], self.s["accent"], core.DATA / "estilo"))
         for b, name in self.icons:
             b.setIcon(style.icon(name, self.colors["text"]))
-        self.welcome.go.setIcon(style.icon("abrir", self.colors["onaccent"]))
         self.canvas.set_colors(self.colors)
         self.update_swatch()
-        self.welcome.refresh()
+        self.home.refresh()
 
     def update_swatch(self):
         self.p_color.setStyleSheet(f"background: {self.current_style()['color']};")
@@ -396,8 +335,13 @@ class Window(QMainWindow):
         if self.doc:
             name = Path(self.doc.path).name if self.doc.path else tr('Sin título')
             self.setWindowTitle(f"{'● ' if self.doc.dirty else ''}{name} — {core.APP}")
+            tab = name if len(name) <= 34 else name[:31] + "…"
+            self.b_tab.setText(f"{tab} ●" if self.doc.dirty else tab)
+            self.b_tab.setToolTip(self.doc.path or name)
         else:
             self.setWindowTitle(core.APP)
+        self.b_tab.setVisible(bool(self.doc))
+        self.b_tab_close.setVisible(bool(self.doc))
 
     def toast(self, text, *_):
         self.statusBar().showMessage(text, 8000)
@@ -450,12 +394,10 @@ class Window(QMainWindow):
             doc.changed.connect(self.doc_changed)
         self.canvas.set_doc(doc)
         self.thumbs.fill(doc)
-        self.stack.setCurrentIndex(1 if doc else 0)
         self.page_count.setText(f"/ {len(doc.pages)}" if doc else "/ 0")
         self.update_title()
         self.update_buttons()
-        if not doc:
-            self.welcome.refresh()
+        self.show_doc() if doc else self.show_home()
 
     def doc_changed(self, what):
         self.canvas.changed(what)
@@ -668,8 +610,12 @@ class Window(QMainWindow):
         if not self.doc:
             return False
         self.canvas.finish_edit()
-        base = Path(self.doc.path) if self.doc.path else Path(self.s["carpeta"] or Path.home()) / "documento.pdf"
-        suggest = str(base.with_name(base.stem + tr(' (editado)') + ".pdf"))
+        if self.doc.path:
+            base = Path(self.doc.path)
+            suggest = str(base.with_name(base.stem + tr(' (editado)') + ".pdf"))
+        else:                                # PDF nuevo (creado o combinado): aún no tiene nombre
+            folder = Path(self.s["carpeta"] or Path.home())
+            suggest = str(folder / (getattr(self.doc, "suggest", None) or tr('Documento') + ".pdf"))
         path, _f = QFileDialog.getSaveFileName(self, tr('Guardar como'), suggest, tr('Documentos PDF') + " (*.pdf)")
         if not path:
             return False
@@ -733,8 +679,122 @@ class Window(QMainWindow):
                 self.insert_image_data(img, Path(path).read_bytes() if path.lower().endswith((".png", ".jpg", ".jpeg")) else None)
 
     # ---------- ajustes ----------
-    def open_settings(self):
-        SettingsDialog(self).exec()
+    def open_settings(self, check=False):
+        dlg = SettingsDialog(self)
+        if check:
+            QTimer.singleShot(0, dlg.check)
+        dlg.exec()
+
+    def set_theme(self, theme):
+        self.s.put("tema", theme)
+        self.apply_style()
+
+    def show_keys(self):
+        keys = [("Ctrl+O", tr('Abrir un PDF')), ("Ctrl+S", tr('Guardar')), ("Shift+Ctrl+S", tr('Guardar como')),
+                ("Ctrl+P", tr('Imprimir')), ("Ctrl+W", tr('Cerrar el PDF')), ("Ctrl+N", tr('PDF en blanco')),
+                ("Ctrl+Z", tr('Deshacer')), ("Ctrl+Y", tr('Rehacer')), ("T", tr('Añadir texto')), ("E", tr('Cambiar texto')),
+                ("I", tr('Insertar una imagen')), ("Supr", tr('Borrar el elemento seleccionado')), ("Esc", tr('Seleccionar y mover')),
+                ("Ctrl++ / Ctrl+-", tr('Acercar / alejar')), ("Ctrl+0", tr('Ajustar al ancho')), ("Ctrl+K", tr('Preferencias')),
+                ("Ctrl+Q", tr('Salir de la aplicación'))]
+        native = lambda k: QKeySequence(k).toString(QKeySequence.NativeText) if "/" not in k and k != "Supr" else k
+        text = "\n".join(f"{native(k)}\t{what}" for k, what in keys)
+        QMessageBox.information(self, tr('Atajos de teclado'), text)
+
+    # ---------- inicio y pestaña del PDF ----------
+    def show_home(self):
+        self.canvas.finish_edit()
+        self.home.refresh()
+        self.stack.setCurrentIndex(0)
+        self.b_home.setChecked(True)
+        self.b_tab.setChecked(False)
+        self.statusBar().clearMessage()
+
+    def show_doc(self):
+        if not self.doc:
+            return self.show_home()
+        self.stack.setCurrentIndex(1)
+        self.b_home.setChecked(False)
+        self.b_tab.setChecked(True)
+
+    def close_doc(self):
+        if self.doc and self.can_leave():
+            self.set_doc(None)
+
+    # ---------- crear PDF nuevos ----------
+    def new_doc(self, data, suggest):
+        doc = D.Document(data)
+        doc.dirty = True                     # aún no está guardado: al cerrar se pregunta
+        doc.suggest = suggest
+        self.set_doc(doc)
+        self.update_title()
+
+    def create_blank(self):
+        if self.can_leave():
+            self.new_doc(D.blank_pdf(), tr('Documento') + ".pdf")
+
+    def create_from_images(self):
+        if not self.can_leave():
+            return
+        exts = " ".join(f"*.{e}" for e in IMAGE_EXT)
+        paths, _f = QFileDialog.getOpenFileNames(self, tr('Crear un PDF a partir de imágenes'), self.s["carpeta"] or str(Path.home()),
+                                                 tr('Imágenes') + f" ({exts})")
+        if not paths:
+            return
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            images, bad = [], []
+            for p in paths:
+                got = image_for_pdf(p)
+                (images.append(got) if got else bad.append(Path(p).name))
+            data = D.images_pdf(images) if images else None
+        finally:
+            QApplication.restoreOverrideCursor()
+        self.s.put("carpeta", str(Path(paths[0]).parent))
+        if bad:
+            QMessageBox.warning(self, core.APP, tr('No se pudieron abrir estas imágenes:') + "\n" + "\n".join(bad))
+        if data:
+            self.new_doc(data, (Path(paths[0]).stem if len(paths) == 1 else tr('Imágenes')) + ".pdf")
+
+    def combine(self):
+        if not self.can_leave():
+            return
+        dlg = inicio.CombineDialog(self)
+        QTimer.singleShot(0, dlg.add)
+        if dlg.exec() != QDialog.Accepted:
+            return
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            data = D.combine_pdfs(dlg.paths())
+        except PermissionError as e:
+            QApplication.restoreOverrideCursor()
+            return QMessageBox.warning(self, core.APP, trf('«{0}» tiene contraseña. Ábrelo, guárdalo sin contraseña y vuelve a combinar.', Path(str(e)).name))
+        except Exception:
+            QApplication.restoreOverrideCursor()
+            return QMessageBox.warning(self, core.APP, tr('No se pudieron combinar: alguno de los archivos no es un PDF o está dañado.'))
+        QApplication.restoreOverrideCursor()
+        self.new_doc(data, tr('Combinado') + ".pdf")
+
+    # ---------- imprimir ----------
+    def print_doc(self):
+        if not self.doc:
+            return
+        from PySide6.QtPrintSupport import QPrintDialog, QPrinter
+        self.canvas.finish_edit()
+        n = len(self.doc.pages)
+        pr = QPrinter(QPrinter.HighResolution)
+        pr.setDocName(Path(self.doc.path).name if self.doc.path else core.APP)
+        dlg = QPrintDialog(pr, self)
+        dlg.setMinMax(1, n)
+        if dlg.exec() != QDialog.Accepted:
+            return
+        first, last = 1, n
+        if pr.printRange() == QPrinter.PageRange and pr.fromPage() > 0:
+            first, last = pr.fromPage(), min(n, pr.toPage() or n)
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            print_pdf(self.doc.build(), pr, first, last)
+        finally:
+            QApplication.restoreOverrideCursor()
 
     def leave_for(self, program, args):
         """Cierra Modiffica y abre otro programa (el instalador o la versión nueva)."""
@@ -805,6 +865,45 @@ class SettingsDialog(QDialog):
     def check(self):
         if self.win.updater:
             self.win.updater.check(True)
+
+
+def image_for_pdf(path):
+    """(ancho, alto, bytes) de una imagen lista para meterla en un PDF, ya girada según su EXIF. None si no se puede leer."""
+    from PySide6.QtGui import QImageReader, QImageIOHandler
+    r = QImageReader(path)
+    r.setAutoTransform(True)
+    img = r.read()
+    if img.isNull():
+        return None
+    raw = path.lower().endswith((".png", ".jpg", ".jpeg"))
+    if raw and r.transformation() == QImageIOHandler.TransformationNone:
+        return img.width(), img.height(), Path(path).read_bytes()
+    buf = QBuffer()
+    buf.open(QIODevice.WriteOnly)
+    if img.hasAlphaChannel():
+        img.save(buf, "PNG")
+    else:
+        img.save(buf, "JPG", 92)
+    return img.width(), img.height(), bytes(buf.data())
+
+
+def print_pdf(pdf, printer, first, last):
+    """Imprime las páginas first..last (desde 1) de un PDF de PyMuPDF, cada una ajustada al papel."""
+    p = QPainter(printer)
+    try:
+        dpi = min(printer.resolution(), 300)
+        area = QRect(0, 0, printer.width(), printer.height())
+        for i in range(first - 1, last):
+            if i > first - 1:
+                printer.newPage()
+            img = D.render_page(pdf[i], dpi / 72)
+            size = img.size().scaled(area.size(), Qt.KeepAspectRatio)
+            target = QRect(0, 0, size.width(), size.height())
+            target.moveCenter(area.center())
+            p.drawImage(target, img)
+    finally:
+        p.end()
+        pdf.close()
 
 
 def main():

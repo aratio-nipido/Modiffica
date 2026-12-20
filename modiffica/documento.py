@@ -366,3 +366,39 @@ class Document(QObject):
             raise
         self.path, self.dirty = path, False
         self.changed.emit("estado")
+
+
+# ---------- crear PDF nuevos ----------
+A4 = (595.0, 842.0)
+
+
+def blank_pdf():
+    """Un PDF con una página A4 en blanco."""
+    out = pymupdf.open()
+    out.new_page(width=A4[0], height=A4[1])
+    return out.tobytes()
+
+
+def images_pdf(images):
+    """Un PDF con una imagen por página. `images`: lista de (ancho, alto, bytes PNG o JPG).
+    Cada página es un A4 girado como la imagen, con la imagen centrada y un margen."""
+    out = pymupdf.open()
+    for w, h, data in images:
+        pw, ph = A4 if h >= w else A4[::-1]
+        page = out.new_page(width=pw, height=ph)
+        m = 28
+        page.insert_image(pymupdf.Rect(m, m, pw - m, ph - m), stream=data, keep_proportion=True)
+    return out.tobytes()
+
+
+def combine_pdfs(paths):
+    """Junta varios PDF, en ese orden, en uno solo. Lanza PermissionError(ruta) si alguno tiene contraseña."""
+    out = pymupdf.open()
+    for path in paths:
+        with pymupdf.open(path) as src:
+            if src.needs_pass:
+                raise PermissionError(path)
+            out.insert_pdf(src)
+    if not out.page_count:
+        raise ValueError("empty")
+    return out.tobytes(garbage=3, deflate=True)
