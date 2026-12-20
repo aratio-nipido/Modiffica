@@ -1,13 +1,20 @@
 MODIFFICA — editor de PDF de TallerAdam
 =======================================
 
+Novedades de la versión 1.2
+- Modiffica se abre una sola vez: si ya está abierto y lo vuelves a abrir (o abres
+  otro PDF), se usa la misma ventana y el PDF se abre en ella.
+- La animación del logo sale antes de que aparezca la ventana.
+- Preferencias tiene ahora el icono de un engranaje.
+- El logo se ve mejor en pequeño (barra de título y barra de tareas).
+
 Novedades de la versión 1.1
 - Logo nuevo.
 - Animación corta del logo al arrancar (un clic la quita).
 - Ventana «Más programas de Adam» con los otros programas de TallerAdam.
   Se puede quitar con «No volver a mostrar» o en Preferencias → Acerca de.
 
-Qué hace (versión 1.1)
+Qué hace (versión 1.2)
 - Abrir y ver cualquier PDF, con miniaturas de las páginas y zoom.
 - Añadir texto donde quieras: letra, tamaño, color, negrita, cursiva y alineación.
 - Cambiar un texto que ya trae el PDF: herramienta «Cambiar texto» y clic encima.
