@@ -242,4 +242,19 @@ check(w.s["tema"] == core.DEFAULTS["tema"] and w.s["fuente"] == "Arial" and w.s[
 check(core.clean(__import__("json").loads((Path(os.environ["MODIFFICA_DATA"]) / "ajustes.json").read_text("utf-8")))["recientes"] == [str(out)],
       "lo restablecido queda guardado")
 pd.close()
+# Animación del logo al arrancar
+from PySide6.QtCore import QEventLoop, QTimer  # noqa: E402
+from modiffica import arranque  # noqa: E402
+sp = arranque.Splash()
+sp.start(w)
+mid = QImage(sp.size(), QImage.Format_ARGB32)
+sp.step(900.0)
+sp.render(mid)
+check(sp.isVisible() and mid.pixelColor(140, 140) != QColor(0, 0, 0, 0), "la animación del logo se ve al arrancar")
+gone = QEventLoop()
+sp.destroyed.connect(gone.quit)
+QTimer.singleShot(5000, gone.quit)
+t0 = __import__("time").monotonic()
+gone.exec()
+check(__import__("time").monotonic() - t0 < 4, "la animación termina sola y se cierra en menos de 4 s")
 print("Todo bien.")

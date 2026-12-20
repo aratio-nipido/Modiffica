@@ -944,6 +944,12 @@ def main():
     except Exception:
         w.updater = None
     w.show()
+    try:
+        from .arranque import Splash
+        w.splash = Splash()
+        w.splash.start(w)
+    except Exception:                        # la animación nunca debe impedir que se abra el programa
+        w.splash = None
     files = [a for a in sys.argv[1:] if a.lower().endswith(".pdf") and os.path.isfile(a)]
     if not files and w.s["al_abrir"] == "ultimo":
         files = [p for p in w.s["recientes"][:1] if os.path.isfile(p)]
