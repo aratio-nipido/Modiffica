@@ -75,6 +75,16 @@ check(pdf.page_count == 2 and pdf[0].rect.width > pdf[0].rect.height and len(pdf
 both = pymupdf.open(stream=D.combine_pdfs([str(out), str(out)]))
 check(both.page_count == 4, "combinar archivos", both.page_count)
 
+# Varias páginas elegidas en las miniaturas siguen elegidas tras girarlas; Ctrl+Y rehace
+from PySide6.QtGui import QShortcut  # noqa: E402
+w.thumbs.clearSelection()
+w.thumbs.item(0).setSelected(True)
+w.thumbs.item(1).setSelected(True)
+w.rotate(90)
+check(len(w.thumbs.selectedItems()) == 2, "girar varias páginas y siguen elegidas")
+w.doc.undo()
+teclas = [sc.key().toString() for sc in w.findChildren(QShortcut)]
+check(len(teclas) == len(set(teclas)) and "Ctrl+Y" in teclas, "cada atajo de teclado una sola vez (Ctrl+Y rehace)")
 # Pantalla de inicio
 w.doc.dirty = False
 w.close_doc()
