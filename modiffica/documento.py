@@ -751,7 +751,7 @@ class Document(QObject):
         fd, tmp = tempfile.mkstemp(".pdf", ".modiffica-", folder)
         os.close(fd)
         try:
-            out.save(tmp, garbage=3, deflate=True)
+            out.save(tmp, garbage=4, deflate=True)     # 3 tarda muchísimo en PDF largos (27 s con 1000 páginas); 4 limpia igual o más y es rápido
             out.close()
             os.replace(tmp, path)            # el original no se toca hasta que el nuevo está entero
         except BaseException:
@@ -949,4 +949,4 @@ def combine_pdfs(paths):
             out.insert_pdf(src)
     if not out.page_count:
         raise ValueError("empty")
-    return out.tobytes(garbage=3, deflate=True)
+    return out.tobytes(garbage=4, deflate=True)
