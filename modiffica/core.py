@@ -21,13 +21,13 @@ DEFAULTS = {
     # Preferencias
     "letra": "normal", "al_abrir": "inicio", "miniaturas": True, "guardar_recientes": True, "carpeta_fija": "", "copia": False,
     # Aviso «Más programas de Adam» (familia.py)
-    "familia": True, "familia_visto": False, "familia_uso": 0,
+    "familia": True, "familia_visto": False, "familia_fecha": 0,
 }
 ZOOMS = ("ancho", "pagina", "50", "75", "100", "125", "150", "200")
 CHOICES = {"tema": ("claro", "oscuro", "sistema"), "idioma": tuple(k for k, _n in idioma.LANGS), "alinear": (0, 1, 2),
            "letra": ("pequena", "normal", "grande"), "al_abrir": ("inicio", "ultimo"), "zoom": ZOOMS}
-KEEP = ("recientes", "destacados", "carpetas", "carpeta", "skip_version", "familia_visto", "familia_uso")   # lo que no borra «Restablecer»
-LIMITS = {"tamano": (4, 200), "familia_uso": (0, 10 ** 7)}
+KEEP = ("recientes", "destacados", "carpetas", "carpeta", "skip_version", "familia_visto", "familia_fecha")   # lo que no borra «Restablecer»
+LIMITS = {"tamano": (4, 200), "familia_fecha": (0, 2 ** 40)}
 
 
 def clean(saved):

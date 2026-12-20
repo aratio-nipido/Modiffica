@@ -1197,7 +1197,6 @@ def main():
         splash.finish()                      # y se desvanece encima de ella
     try:
         from . import familia
-        w.uso = familia.contar_uso(w)
         if familia.toca(w.s):                # cuando ya ha terminado la animación del logo
             QTimer.singleShot(arranque.TOTAL - arranque.OUT + 400, lambda: familia.mostrar(w))
     except Exception:                        # el aviso tampoco

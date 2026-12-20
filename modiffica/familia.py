@@ -2,18 +2,18 @@
 y enseña sus otros programas (logo, una línea de lo que hacen y un enlace).
 
 Sale la primera vez que se abre Modiffica (tras instalarlo o tras actualizar a una versión que lo trae)
-y después una vez cada HORAS horas de uso, siempre al abrir y cuando ya ha terminado la animación del logo.
+y después, como mucho, una vez cada DIAS días, siempre al abrir y cuando ya ha terminado la animación del logo.
 Se puede quitar con «No volver a mostrar» o en Preferencias → Acerca de.
 """
-from PySide6.QtCore import Qt, QTimer, QUrl
+import time
+from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QCheckBox, QDialog, QFrame, QHBoxLayout, QLabel, QLayout, QVBoxLayout
 from . import core, style
 from .idioma import tr, trf
 from .piezas import button, label, row
 
-HORAS = 20            # horas de uso (con Modiffica abierto) entre un aviso y el siguiente
-PASO = 5 * 60         # cada cuánto se suma el tiempo de uso, en segundos
+DIAS = 30             # días entre un aviso y el siguiente (unas 12 veces al año como mucho)
 
 # Para añadir otro programa: una entrada más aquí (y su descripción en ingles.py).
 ATRAPA_LOGO = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#12352F"/>'
@@ -29,16 +29,12 @@ def toca(s):
     """¿Hay que enseñar el aviso al abrir?"""
     if not s["familia"]:
         return False
-    return not s["familia_visto"] or s["familia_uso"] >= HORAS * 3600
-
-
-def contar_uso(win):
-    """Suma el tiempo que Modiffica está abierto (de PASO en PASO, para no escribir el archivo de ajustes a cada rato)."""
-    t = QTimer(win)
-    t.setInterval(PASO * 1000)
-    t.timeout.connect(lambda: win.s.put("familia_uso", min(win.s["familia_uso"] + PASO, 10 ** 7)))
-    t.start()
-    return t
+    if not s["familia_visto"]:
+        return True
+    if not s["familia_fecha"]:               # ya visto con una versión anterior (que contaba horas): se cuenta desde hoy
+        s.put("familia_fecha", int(time.time()))
+        return False
+    return time.time() - s["familia_fecha"] >= DIAS * 86400
 
 
 def tarjeta(p):
@@ -93,7 +89,7 @@ def mostrar(win):
     if not toca(win.s) or not win.isVisible() or otra_ventana(win):
         return None
     win.s.put("familia_visto", True)
-    win.s.put("familia_uso", 0)
+    win.s.put("familia_fecha", int(time.time()))
     dlg = Aviso(win)
     dlg.show()                    # no bloquea: se puede seguir usando Modiffica
     dlg.raise_()
