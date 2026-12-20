@@ -3,7 +3,7 @@
 Cada versión lleva dos archivos: uno pequeño con el código y el instalador completo.
 El pequeño sirve mientras no cambien los componentes (Python, Qt, PyMuPDF), que es lo que indica RUNTIME.
 """
-import hashlib, json, re, shutil, sys, zipfile
+import hashlib, json, py_compile, re, shutil, sys, zipfile
 from PySide6.QtCore import QObject, QSettings, QTimer, QUrl, Signal
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 from PySide6.QtWidgets import QDialog, QPlainTextEdit, QProgressBar, QVBoxLayout
@@ -60,6 +60,11 @@ def install_small(path, root=core.ROOT):
         if n.startswith("modiffica/"):
             compile(b, n, "exec")             # un archivo a medias no llega a instalarse
             (new / n[10:]).write_bytes(b)
+    try:                                      # ya compilado: el primer arranque de la versión nueva no tiene que hacerlo
+        import compileall
+        compileall.compile_dir(str(new), quiet=2, invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)
+    except Exception:
+        pass
     cur.rename(old)                           # Modiffica.pyw la recupera si la nueva no arranca
     try:
         new.rename(cur)

@@ -810,6 +810,7 @@ w.s.put("updates", True)
 check(U.apply_pending(raiz) and b'VERSION = "9.9"' in (raiz / "modiffica" / "core.py").read_bytes()
       and (raiz / "modiffica.anterior" / "ui.py").exists() and U.pending() is None and not U.PENDING.exists(),
       "la versión descargada se instala (guardando la anterior) y no se vuelve a instalar")
+check(any((raiz / "modiffica" / "__pycache__").glob("core.*.pyc")), "y queda ya compilada para arrancar antes")
 check(not U.apply_pending(raiz), "si no hay nada descargado, no hace nada")
 U.keep_pending("9.9", sha, datos[:100])
 check(U.pending() is None and not U.apply_pending(raiz) and not U.PENDING.exists(), "un archivo pendiente dañado se descarta")

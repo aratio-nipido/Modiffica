@@ -20,9 +20,9 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -63,6 +63,9 @@ jobs:
           "Librerías: {0:N0} MB" -f ((Get-ChildItem $site -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
           Copy-Item -Recurse modiffica "$app\modiffica"
           Get-ChildItem "$app\modiffica" -Recurse -Include "__pycache__" | Remove-Item -Recurse -Force
+          # El código ya compilado: así el primer arranque no tiene que hacerlo. «checked-hash»: si un .py cambia, se recompila.
+          & "$app\python\python.exe" -s -m compileall -q -j 0 --invalidation-mode checked-hash "$app\modiffica"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Copy-Item Modiffica.pyw, modiffica.ico, LICENSE, LEEME.txt "$app"
 
       - name: Comprobar que arranca
@@ -99,7 +102,7 @@ jobs:
           python herramientas\hacer_paquete.py
           Move-Item Modiffica-actualizacion.zip dist\
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Modiffica-windows
           path: dist\*
