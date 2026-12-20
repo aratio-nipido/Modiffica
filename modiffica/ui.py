@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QColorDialog, QC
                                QHBoxLayout, QInputDialog, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
                                QMenu, QMessageBox, QSpinBox, QStackedWidget, QStyle, QStyledItemDelegate, QToolButton,
                                QVBoxLayout, QWidget)
-from . import core, documento as D, encabezado, exportar, herramientas, idioma, inicio, marca, panel, relleno, style
+from . import core, documento as D, encabezado, exportar, herramientas, idioma, inicio, marca, panel, relleno, sellos, style
 from .idioma import tr, trf
 from .lienzo import Canvas
 from .piezas import label
@@ -482,7 +482,7 @@ class Window(QMainWindow):
         has = self.doc is not None
         for b in (self.b_save, self.b_image, self.b_rl, self.b_rr, self.b_del, *self.tools.values(), *self.panel_tools.values(),
                   *self.pn_pages, self.pn_organize, self.pn_image, self.pn_replace, self.pn_header, self.pn_watermark,
-                  *self.fill_tools.values(), *self.pn_marks, self.pn_sign, self.pn_initials, *self.comment_tools.values()):
+                  *self.fill_tools.values(), *self.pn_marks, self.pn_sign, self.pn_initials, self.pn_stamp, *self.comment_tools.values()):
             b.setEnabled(has)
         self.b_undo.setEnabled(has and bool(self.doc.undo_stack))
         self.b_redo.setEnabled(has and bool(self.doc.redo_stack))
@@ -694,6 +694,19 @@ class Window(QMainWindow):
     def toggle_panel(self, mode):
         """Botón de la barrita: abre ese panel; si ya estaba abierto, lo oculta."""
         self.show_panel(not (self.panel.isVisible() and self.panel_mode == mode), mode)
+
+    # ---------- sellos ----------
+    def stamp(self):
+        """Elegir un sello y ponerlo con un clic."""
+        if not self.doc:
+            return
+        self.canvas.finish_edit()
+        dlg = sellos.StampDialog(self)
+        if dlg.exec() != QDialog.Accepted:
+            return
+        data, w, h = dlg.result()
+        self.set_tool("colocar")
+        self.canvas.start_placing(data, w, h, tr('Haz clic donde quieras poner el sello. Luego puedes moverlo o cambiar su tamaño.'))
 
     # ---------- exportar ----------
     def export(self):

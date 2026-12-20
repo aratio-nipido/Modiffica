@@ -297,4 +297,17 @@ TEXTOS = {
     "Exportado: {0}": "Exported: {0}", "{0} imágenes exportadas en {1}": "{0} images exported to {1}",
     "Imagen PNG": "PNG image", "Imagen JPG": "JPG image", "Documento de Word": "Word document",
     "No se pudo exportar: el archivo está abierto en otro programa o no tienes permiso.": "Could not export: the file is open in another program or you don't have permission.",
+    # Sellos
+    "Agregar un sello": "Add a stamp", "«Aprobado», «Pagado», la fecha… o tu propio sello.": "\"Approved\", \"Paid\", the date… or your own stamp.",
+    "«Aprobado», «Pagado», la fecha… o tu propio sello": "\"Approved\", \"Paid\", the date… or your own stamp",
+    "sello estampar aprobado pagado recibido confidencial borrador fecha empresa": "stamp approved paid received confidential draft date company",
+    "APROBADO": "APPROVED", "PAGADO": "PAID", "RECIBIDO": "RECEIVED", "REVISADO": "REVIEWED", "FINAL": "FINAL", "URGENTE": "URGENT",
+    "ANULADO": "VOID", "BORRADOR": "DRAFT", "COPIA": "COPY", "Con la fecha de hoy": "With today's date",
+    "Nombre (opcional), p. ej. «Ana López»": "Name (optional), e.g. \"Ann Lee\"",
+    "Escribe el texto, p. ej. «ENTREGADO»": "Type the text, e.g. \"DELIVERED\"", "Poner el sello": "Place stamp",
+    "Quitar de mis sellos": "Remove from my stamps", "Usar una imagen…": "Use an image…",
+    "Elige uno y haz clic en la página donde ponerlo. Luego lo puedes mover o cambiar de tamaño.": "Pick one and click on the page where to put it. Then you can move or resize it.",
+    "Tu propio sello": "Your own stamp", "Gris": "Grey", "Clic derecho para quitarlo de la lista": "Right-click to remove it from the list",
+    "Por ejemplo, el sello de tu empresa escaneado. Se guarda para la próxima vez.": "For example, your company's scanned stamp. It's saved for next time.",
+    "Haz clic donde quieras poner el sello. Luego puedes moverlo o cambiar su tamaño.": "Click where you want to put the stamp. Then you can move or resize it.",
 }

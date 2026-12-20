@@ -593,6 +593,41 @@ check(xml_.count("Un párrafo largo") == 1 and "<w:p>" in xml_ and xml_.count("<
 w.doc.dirty = False
 w.hide()
 
+# Agregar un sello
+from modiffica import sellos  # noqa: E402
+from PySide6.QtWidgets import QDialog as QDialog_  # noqa: E402
+w.show()
+w.set_doc(D.Document(src.tobytes()))
+w.show_doc()
+k_s = w.doc.pages[0]["key"]
+sd = sellos.StampDialog(w)
+check(sd.choice[0] == "texto" and sd.ok.isEnabled() and len([b for b in sd.buttons if b.choice[0] == "texto"]) == len(sellos.stock()),
+      "ventana de sellos con los de siempre")
+sd.name.setText("Ana López")
+sd.date.setChecked(True)
+check(sd.lines() == [relleno.today(), "Ana López"], "el sello lleva la fecha y el nombre")
+sd.custom.setText("Entregado")
+check(sd.choice == ("texto", "Entregado", sd.color.currentData()) and not any(b.isChecked() for b in sd.buttons), "sello con tu propio texto")
+img_s = sellos.stamp_image("Entregado", sellos.RED, sd.lines())
+check(img_s.width() > img_s.height() > 0 and img_s.pixelColor(1, 1).alpha() == 0, "el sello se dibuja con fondo transparente")
+seal = QImage(80, 80, QImage.Format_ARGB32)
+seal.fill(QColor("#2259C4"))
+sellos.keep_stamp(relleno.png(seal))
+sd.fill_mine()
+mine = [b for b in sd.buttons if b.choice[0] == "imagen"]
+check(len(mine) == 1, "tus sellos de imagen se guardan para la próxima vez")
+mine[0].click()
+data_s, ws_, hs_ = sd.result()
+check(sd.choice[0] == "imagen" and abs(ws_ - 120) < .1 and abs(hs_ - 120) < .1 and w.s["sello_nombre"] == "Ana López", "elegir un sello de imagen")
+sd.close()
+with mock.patch("modiffica.sellos.StampDialog.exec", return_value=QDialog_.Accepted):
+    w.stamp()
+check(w.canvas.tool == "colocar" and cv.placing, "«Agregar un sello» se pone con un clic")
+QTest.mouseClick(cv.viewport(), Qt.LeftButton, Qt.NoModifier, at(0, 300, 300))
+check(len(w.doc.objects(k_s)) == 1 and w.doc.objects(k_s)[0]["kind"] == "imagen" and w.canvas.tool == "cursor", "el sello queda en la página")
+w.doc.dirty = False
+w.hide()
+
 # Preferencias
 from modiffica import core, preferencias, ingles  # noqa: E402
 check(core.clean({"tema": "rosa", "zoom": "33", "letra": "grande", "al_abrir": "ultimo", "copia": "si"}) == {"letra": "grande", "al_abrir": "ultimo"},

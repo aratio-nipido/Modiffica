@@ -82,6 +82,7 @@ ICONS = {
     "lapiz": '<path d="M4 20c3-1 4-4 6-7s4-7 7-8 3 2 1 5-6 6-6 9 3 2 5 1"/>',
     "rectangulo": '<rect x="4" y="6" width="16" height="12" rx="1"/>', "ovalo": '<ellipse cx="12" cy="12" rx="8.5" ry="6.5"/>',
     "linea": '<path d="M5 19 19 5"/>', "flecha": '<path d="M5 19 19 5M10 5h9v9"/>',
+    "sello": '<path d="M9.5 11V8a2.5 2.5 0 1 1 5 0v3"/><path d="M4 14h16v3H4zM6 11h12v3H6zM4 20h16"/>',
     "goma": '<path d="M8 20 3.5 15.5a1.5 1.5 0 0 1 0-2.1L13 4l7 7-9 9z"/><path d="M8 20h12M8.5 8.5l7 7"/>',
 }
 # Marca propia de la familia TallerAdam (mismo fondo que Atrapa): la hoja modificada delante de la original,
@@ -278,6 +279,9 @@ QToolTip { background: %(panel)s; color: %(text)s; border: 1px solid %(line)s; }
 #cswatch:checked { border-color: %(text)s; } #cswatch:focus { border-color: %(accent)s; }
 #comments { background: %(field)s; border: 1px solid %(line)s; border-radius: 8px; }
 #comments::item { padding: 6px; border-bottom: 1px solid %(line)s; } #comments::item:selected { background: %(sel)s; color: %(text)s; }
+#stamptile { background: #FFFFFF; border: 2px solid %(line)s; border-radius: 8px; padding: 4px; }
+#stamptile:hover { border-color: %(dim)s; } #stamptile:checked { border: 3px solid %(accent)s; background: #FFFFFF; }
+#stamptile:focus { border-color: %(accent)s; }
 #welcomebar { background: %(panel)s; border-bottom: 1px solid %(line)s; }
 #hello { font-size: 15px; }
 #barsearch, #toolsearch { padding-left: 4px; }

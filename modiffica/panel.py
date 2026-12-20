@@ -131,6 +131,7 @@ def fill_page(win):
     v.addWidget(section(tr('Firmar')))
     win.pn_sign = item("firma", tr('Añadir firma'), lambda: win.sign("firma"), tip=tr('Pon tu firma: la primera vez la creas'))
     win.pn_initials = item("iniciales", tr('Añadir iniciales'), lambda: win.sign("iniciales"), tip=tr('Pon tus iniciales: la primera vez las creas'))
+    win.pn_stamp = item("sello", tr('Agregar un sello'), win.stamp, tip=tr('«Aprobado», «Pagado», la fecha… o tu propio sello'))
     mine = item("ajustes", tr('Mis firmas'), lambda: None)
     m = QMenu(mine)
     m.addAction(tr('Crear otra firma…'), lambda: win.sign("firma", new=True))

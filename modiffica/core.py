@@ -20,6 +20,8 @@ DEFAULTS = {
     "fuente": "Arial", "tamano": 14, "color": "#000000", "negrita": False, "cursiva": False, "alinear": 0,
     # Comentarios: color y grosor de dibujos y formas
     "c_color": "#D23C2D", "c_grosor": 2,
+    # Sellos: fecha y nombre debajo del texto
+    "sello_fecha": True, "sello_nombre": "",
     # Preferencias
     "letra": "normal", "al_abrir": "inicio", "miniaturas": True, "guardar_recientes": True, "carpeta_fija": "", "copia": False,
     # Aviso «Más programas de Adam» (familia.py)
