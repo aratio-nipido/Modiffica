@@ -2,11 +2,11 @@
 import os, shutil, sys
 from pathlib import Path
 import pymupdf
-from PySide6.QtCore import QBuffer, QIODevice, QProcess, QRect, QSize, Qt, QTimer
+from PySide6.QtCore import QBuffer, QIODevice, QPoint, QProcess, QRect, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QGuiApplication, QImage, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QColorDialog, QComboBox, QDialog, QFileDialog, QFrame,
                                QHBoxLayout, QInputDialog, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
-                               QMenu, QMessageBox, QSpinBox, QStackedWidget, QStyle, QStyledItemDelegate, QToolButton,
+                               QMenu, QMessageBox, QProgressDialog, QSpinBox, QStackedWidget, QStyle, QStyledItemDelegate, QToolButton,
                                QVBoxLayout, QWidget)
 from . import core, documento as D, encabezado, exportar, herramientas, idioma, inicio, marca, panel, relleno, sellos, style
 from .idioma import tr, trf
@@ -28,9 +28,7 @@ class ThumbDelegate(QStyledItemDelegate):
     """Miniatura centrada con su número debajo."""
 
     def sizeHint(self, opt, index):
-        img = index.data(Qt.UserRole + 1)
-        h = img.height() if isinstance(img, QImage) and not img.isNull() else int(THUMB_W * 1.35)
-        return QSize(THUMB_W + 24, h + 34)
+        return QSize(THUMB_W + 24, thumb_size(index).height() + 34)
 
     def paint(self, p, opt, index):
         p.save()
@@ -42,10 +40,8 @@ class ThumbDelegate(QStyledItemDelegate):
             p.setBrush(c)
             p.drawRoundedRect(r.adjusted(4, 2, -4, -2), 8, 8)
         img = index.data(Qt.UserRole + 1)
-        w = THUMB_W
-        h = img.height() if isinstance(img, QImage) and not img.isNull() else int(THUMB_W * 1.35)
-        if isinstance(img, QImage) and not img.isNull():
-            w = img.width()
+        size = thumb_size(index)
+        w, h = size.width(), size.height()
         box = QRect(r.center().x() - w // 2, r.top() + 8, w, h)
         p.fillRect(box.translated(1, 2), QColor(0, 0, 0, 50))
         p.fillRect(box, Qt.white)
@@ -56,7 +52,20 @@ class ThumbDelegate(QStyledItemDelegate):
         p.restore()
 
 
+def thumb_size(index):
+    """Tamaño de la miniatura: el de su imagen o, si aún no está hecha (o se soltó), el que tendrá."""
+    img = index.data(Qt.UserRole + 1)
+    if isinstance(img, QImage) and not img.isNull():
+        return img.size()
+    size = index.data(Qt.UserRole + 3)
+    return size if isinstance(size, QSize) else QSize(THUMB_W, int(THUMB_W * 1.35))
+
+
 class Thumbs(QListWidget):
+    """Miniaturas de las páginas. Solo se hacen las que se ven y las de alrededor; las lejanas se sueltan para no
+    gastar memoria (con 1000 páginas eran unos 100 MB)."""
+    NEAR, KEEP = 8, 40          # filas alrededor de lo que se ve: las que se hacen y las que se guardan
+
     def __init__(self, win):
         super().__init__()
         self.win = win
@@ -85,6 +94,10 @@ class Thumbs(QListWidget):
             for e in doc.pages:
                 it = QListWidgetItem()
                 it.setData(Qt.UserRole, e["key"])
+                page = self.win.canvas.items.get(e["key"])
+                if page is not None:               # el tamaño que tendrá, para que la lista no salte al hacerla
+                    r = page.rect()
+                    it.setData(Qt.UserRole + 3, QSize(THUMB_W, max(1, round(r.height() * THUMB_W / max(1, r.width())))))
                 it.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsDragEnabled)
                 self.addItem(it)
         self.blockSignals(False)
@@ -107,14 +120,30 @@ class Thumbs(QListWidget):
             self.item(i).setData(Qt.UserRole + 2, None)
         self.timer.start()
 
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.timer.start()
+
+    def visible_rows(self):
+        """Primera y última fila que se ven (o -1, -1 si no hay ninguna)."""
+        n = self.count()
+        if not n:
+            return -1, -1
+        view = self.viewport().rect()
+        first = self.indexAt(view.topLeft() + QPoint(THUMB_W // 2, 2)).row()
+        last = self.indexAt(view.bottomLeft() + QPoint(THUMB_W // 2, -2)).row()
+        return max(0, first), (last if last >= 0 else n - 1)
+
     def render_some(self):
         doc = self.win.doc
-        if not doc:
+        if not doc or not self.isVisible():
             return
-        view = self.viewport().rect()
-        done = 0
-        order = sorted(range(self.count()), key=lambda i: not self.visualItemRect(self.item(i)).intersects(view))
-        for i in order:
+        first, last = self.visible_rows()
+        if first < 0:
+            return
+        n, done = self.count(), 0
+        near = list(range(first, last + 1)) + [i for d in range(1, self.NEAR + 1) for i in (last + d, first - d) if 0 <= i < n]
+        for i in near:
             it = self.item(i)
             key = it.data(Qt.UserRole)
             try:
@@ -124,12 +153,21 @@ class Thumbs(QListWidget):
             sig = (doc.version, e["rot"], tuple(tuple((k, v) for k, v in o.items() if k != "data") for o in doc.objects(key)))
             if it.data(Qt.UserRole + 2) == sig:
                 continue
-            it.setData(Qt.UserRole + 1, self.win.thumb_image(key))
+            img = self.win.thumb_image(key)
+            it.setData(Qt.UserRole + 3, img.size())
+            it.setData(Qt.UserRole + 1, img)
             it.setData(Qt.UserRole + 2, sig)
             done += 1
             if done >= 6:
                 self.timer.start(1)
                 return
+        lo, hi = first - self.KEEP, last + self.KEEP      # las lejanas se sueltan; se rehacen al volver a verlas
+        for i in range(n):
+            if not lo <= i <= hi:
+                it = self.item(i)
+                if it.data(Qt.UserRole + 1) is not None:
+                    it.setData(Qt.UserRole + 1, None)
+                    it.setData(Qt.UserRole + 2, None)
 
     def menu(self, pos):
         if not self.itemAt(pos):
@@ -777,27 +815,35 @@ class Window(QMainWindow):
             inicio.show_in_folder(done[0])
 
     def export_to(self, opt, path):
-        """Hace la exportación (sin preguntar nada). Devuelve los archivos creados, o None si no se pudo."""
+        """Hace la exportación (sin preguntar nada), con barra de progreso. Devuelve los archivos creados, o None si no se
+        pudo o se canceló."""
         fmt = opt["fmt"]
         QApplication.setOverrideCursor(Qt.WaitCursor)
         pdf, error = self.doc.build(), None
+        pages = exportar.page_range(pdf, opt["first"], opt["last"])
+        bar = Progress(self, tr('Exportando…'), len(pages))
         try:
-            pages = exportar.page_range(pdf, opt["first"], opt["last"])
             if fmt in ("png", "jpg"):
-                done = exportar.export_images(pdf, str(Path(path).parent), Path(path).stem, fmt, opt["dpi"], pages)
+                done = exportar.export_images(pdf, str(Path(path).parent), Path(path).stem, fmt, opt["dpi"], pages, bar)
             elif fmt == "txt":
-                exportar.export_text(pdf, path, pages)
+                exportar.export_text(pdf, path, pages, bar)
                 done = [path]
             else:
-                exportar.export_docx(pdf, path, pages)
+                exportar.export_docx(pdf, path, pages, bar)
                 done = [path]
+        except exportar.Cancelado:
+            done = None
         except (OSError, RuntimeError) as e:
             error = e
         finally:
+            bar.close()
             pdf.close()
             QApplication.restoreOverrideCursor()
         if error is not None:
             QMessageBox.warning(self, core.APP, tr('No se pudo exportar: el archivo está abierto en otro programa o no tienes permiso.') + f"\n\n{error}")
+            return None
+        if done is None:
+            self.statusBar().showMessage(tr('Exportación cancelada.'), 4000)
             return None
         self.s.put("carpeta", str(Path(path).parent))
         return done
@@ -1049,6 +1095,8 @@ class Window(QMainWindow):
 
     def write(self, path):
         QApplication.setOverrideCursor(Qt.WaitCursor)
+        self.statusBar().showMessage(tr('Guardando…'))
+        QApplication.processEvents()             # que se vea el aviso antes de empezar
         try:
             self.keep_copy(path)
             self.doc.save(path)
@@ -1061,6 +1109,7 @@ class Window(QMainWindow):
             QMessageBox.warning(self, core.APP, tr('No se pudo guardar el PDF.') + f"\n\n{e}")
             return False
         QApplication.restoreOverrideCursor()
+        self.statusBar().clearMessage()
         self.s.add_recent(path)
         self.update_title()
         self.toast(trf('Guardado en {0}', path))
@@ -1275,9 +1324,11 @@ class Window(QMainWindow):
         if pr.printRange() == QPrinter.PageRange and pr.fromPage() > 0:
             first, last = pr.fromPage(), min(n, pr.toPage() or n)
         QApplication.setOverrideCursor(Qt.WaitCursor)
+        bar = Progress(self, tr('Imprimiendo…'), last - first + 1)
         try:
-            print_pdf(self.doc.build(), pr, first, last)
+            print_pdf(self.doc.build(), pr, first, last, bar)
         finally:
+            bar.close()
             QApplication.restoreOverrideCursor()
 
     def leave_for(self, program, args):
@@ -1289,6 +1340,28 @@ class Window(QMainWindow):
             self.unica.cerrar()                  # que la versión nueva no crea que este sigue abierto
         QProcess.startDetached(program, args, str(Path.home()))
         QApplication.instance().quit()
+
+
+class Progress:
+    """Barra de progreso con «Cancelar» para lo que va página a página (exportar, imprimir).
+    Solo sale si tarda más de medio segundo. Llamarla con (k, n) devuelve False si se ha cancelado."""
+
+    def __init__(self, parent, text, n):
+        self.dlg = QProgressDialog(text, tr('Cancelar'), 0, max(1, n), parent)
+        self.dlg.setWindowTitle(core.APP)
+        self.dlg.setWindowModality(Qt.WindowModal)
+        self.dlg.setMinimumDuration(500)
+        self.dlg.setAutoReset(False)
+        self.dlg.setValue(0)
+
+    def __call__(self, k, n):
+        self.dlg.setValue(min(k, self.dlg.maximum()))
+        QApplication.processEvents()
+        return not self.dlg.wasCanceled()
+
+    def close(self):
+        self.dlg.close()
+        self.dlg.deleteLater()
 
 
 def image_for_pdf(path):
@@ -1311,13 +1384,17 @@ def image_for_pdf(path):
     return img.width(), img.height(), bytes(buf.data())
 
 
-def print_pdf(pdf, printer, first, last):
-    """Imprime las páginas first..last (desde 1) de un PDF de PyMuPDF, cada una ajustada al papel."""
+def print_pdf(pdf, printer, first, last, progress=None):
+    """Imprime las páginas first..last (desde 1) de un PDF de PyMuPDF, cada una ajustada al papel.
+    `progress(k, n)` dice por dónde va; si devuelve False, se cancela lo que queda."""
     p = QPainter(printer)
     try:
         dpi = min(printer.resolution(), 300)
         area = QRect(0, 0, printer.width(), printer.height())
         for i in range(first - 1, last):
+            if progress is not None and not progress(i - first + 1, last - first + 1):
+                printer.abort()
+                break
             if i > first - 1:
                 printer.newPage()
             img = D.render_page(pdf[i], dpi / 72)
@@ -1361,8 +1438,8 @@ def main():
             early.append(files)
         unica.pedido.connect(wait)
     from . import arranque
-    splash = arranque.play()                     # el logo sale antes que la ventana
-    w = Window()
+    splash = arranque.start()                    # el logo sale antes que la ventana…
+    w = Window()                                 # …que se prepara mientras se mueve
     w.unica = unica
     if unica:
         unica.pedido.disconnect(wait)
@@ -1373,6 +1450,7 @@ def main():
         w.updater.found.connect(lambda: w.b_update.setVisible(bool(w.updater.new)))
     except Exception:
         w.updater = None
+    splash = arranque.wait(splash)               # la ventana sale cuando acaba la animación, como antes
     w.show()
     if splash is not None:
         splash.finish()                      # y se desvanece encima de ella

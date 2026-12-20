@@ -1,5 +1,6 @@
 """Textos en inglés. Clave: el texto en español tal como está en el programa."""
 TEXTOS = {
+    "Exportando…": "Exporting…", "Imprimiendo…": "Printing…", "Guardando…": "Saving…", "Exportación cancelada.": "Export canceled.",
     "Automático (el de Windows)": "Automatic (same as Windows)",
     "Pasa el ratón por encima de un texto del PDF y haz clic para cambiarlo.": "Hover over a text in the PDF and click it to change it.",
     "Mango": "Mango", "Turquesa": "Turquoise", "Azul": "Blue", "Violeta": "Violet", "Coral": "Coral",

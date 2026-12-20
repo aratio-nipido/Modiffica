@@ -8,19 +8,74 @@ Cómo se guarda el trabajo mientras se edita:
   hasta guardar; al guardar se escribe dentro del PDF.
 Todas las medidas están en puntos de la página sin girar, que es lo que usa PyMuPDF.
 """
-import copy, itertools, math, os, re, tempfile, time, warnings
+import atexit, copy, glob, itertools, math, os, re, shutil, tempfile, time, warnings
 import pymupdf
 from PySide6.QtCore import QBuffer, QIODevice, QObject, Signal
 from PySide6.QtGui import QImage, QTransform
 from . import core
 
 UNDO_MAX = 60
-HEAVY_MAX = 400_000_000   # bytes de copias enteras del PDF que puede guardar el historial (cambiar textos en PDFs grandes)
+HEAVY_MAX = 2_000_000_000   # bytes de copias enteras del PDF que puede guardar el historial en disco (cambiar textos en PDFs grandes)
 _ids = itertools.count(1)
 
 
 def new_id():
     return next(_ids)
+
+
+# ---------- copias para deshacer ----------
+# Los cambios que tocan el PDF (resaltar, comentar, cambiar un texto…) guardan antes una copia entera para poder deshacer.
+# Van a una carpeta temporal y no a la memoria: con un escaneado de 70 MB, cinco resaltados ocupaban 350 MB más.
+_snap_dir = None
+
+
+def snap_dir():
+    global _snap_dir
+    if _snap_dir is None or not os.path.isdir(_snap_dir):
+        base = tempfile.gettempdir()
+        for old in glob.glob(os.path.join(base, "modiffica-deshacer-*")):       # de un Modiffica que se cerró de golpe hace tiempo
+            try:
+                if time.time() - os.path.getmtime(old) > 2 * 86400:
+                    shutil.rmtree(old, ignore_errors=True)
+            except OSError:
+                pass
+        _snap_dir = tempfile.mkdtemp(prefix="modiffica-deshacer-")
+        atexit.register(shutil.rmtree, _snap_dir, True)
+    return _snap_dir
+
+
+class Snapshot:
+    """Una copia del PDF en un archivo temporal. El archivo se borra solo cuando ya nadie guarda la copia.
+    Si no se puede escribir (disco lleno…), la copia se queda en memoria como antes."""
+
+    def __init__(self, pdf):
+        self.path, self.data = None, None
+        try:
+            fd, self.path = tempfile.mkstemp(".pdf", "", snap_dir())
+            os.close(fd)
+            pdf.save(self.path)
+            self.size = os.path.getsize(self.path)
+        except (OSError, RuntimeError, ValueError):
+            self.drop()
+            self.path, self.data = None, pdf.tobytes()
+            self.size = len(self.data)
+
+    def open(self):
+        data = self.data
+        if data is None:
+            with open(self.path, "rb") as f:
+                data = f.read()
+        return pymupdf.open(stream=data, filetype="pdf")
+
+    def drop(self):
+        try:
+            if self.path:
+                os.remove(self.path)
+        except Exception:                      # también al cerrar Python, cuando ya no queda casi nada
+            pass
+
+    def __del__(self):
+        self.drop()
 
 
 def rgb(color):
@@ -160,8 +215,9 @@ def render_obj(o, page_rot, scale):
     return img
 
 
-def render_page(page, scale):
-    pix = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
+def render_page(page, scale, clip=None):
+    """Imagen de la página (o solo del trozo `clip`, en medidas de la página tal como se ve)."""
+    pix = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False, clip=clip)
     return QImage(pix.samples, pix.width, pix.height, pix.stride, QImage.Format_RGB888).copy()
 
 
@@ -243,13 +299,13 @@ class Document(QObject):
     # ---------- deshacer ----------
     def _state(self, heavy):
         return dict(pages=copy.deepcopy(self.pages), objs={k: [dict(o) for o in v] for k, v in self.objs.items()},
-                    src=self.src.tobytes() if heavy else None, version=self.version, dirty=self.dirty)
+                    src=Snapshot(self.src) if heavy else None, version=self.version, dirty=self.dirty)
 
     @staticmethod
     def _trim(stack):
         """Olvida los pasos más antiguos si hay demasiados o si las copias del PDF ocupan demasiada memoria."""
         del stack[:-UNDO_MAX]
-        while len(stack) > 1 and sum(len(st["src"]) for st in stack if st["src"] is not None) > HEAVY_MAX:
+        while len(stack) > 1 and sum(st["src"].size for st in stack if st["src"] is not None) > HEAVY_MAX:
             del stack[0]
 
     def begin(self, heavy=False):
@@ -266,7 +322,7 @@ class Document(QObject):
         st = self.undo_stack.pop()
         self.pages, self.objs = st["pages"], st["objs"]
         if st["src"] is not None:
-            self.src = pymupdf.open(stream=st["src"], filetype="pdf")
+            self.src = st["src"].open()
             self.version += 1
         self.dirty = st["dirty"]
         self.changed.emit("paginas")
@@ -279,7 +335,7 @@ class Document(QObject):
         self._trim(give)
         self.pages, self.objs = st["pages"], st["objs"]
         if st["src"] is not None:
-            self.src = pymupdf.open(stream=st["src"], filetype="pdf")
+            self.src = st["src"].open()
             self.version += 1
         self.dirty = True
         self.changed.emit("paginas")

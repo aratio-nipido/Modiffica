@@ -11,6 +11,7 @@ PX = 96 / 72          # píxeles de pantalla por punto de PDF al 100 %
 GAP = 18              # separación entre páginas, en puntos
 HANDLE = 9            # tamaño del tirador para cambiar el tamaño, en píxeles
 ZOOM_MIN, ZOOM_MAX = .1, 6.0
+BIG = 16_000_000      # píxeles: una página más grande que esto (zoom alto) se dibuja entera en borroso y nítido solo lo que se ve
 SELECT_TOOLS = ("cursor", "resaltar", "subrayar", "tachar")     # herramientas con las que se elige texto del PDF arrastrando
 DRAW_TOOLS = ("dibujar", "rect", "ovalo", "linea", "flecha")   # se dibujan arrastrando
 
@@ -27,6 +28,7 @@ class PageItem(QGraphicsRectItem):
     def __init__(self, key, w, h):
         super().__init__(0, 0, w, h)
         self.key, self.img, self.made = key, None, None
+        self.detail, self.detail_rect, self.detail_made = None, None, None     # con zoom alto: el trozo que se ve, nítido
         self.setPen(Qt.NoPen)
         self.setBrush(Qt.white)
         self.setZValue(0)
@@ -38,6 +40,11 @@ class PageItem(QGraphicsRectItem):
         if self.img is not None:
             p.setRenderHint(QPainter.SmoothPixmapTransform)
             p.drawImage(r, self.img)
+        if self.detail is not None:
+            p.drawImage(self.detail_rect, self.detail)
+
+    def forget(self):
+        self.img = self.made = self.detail = self.detail_rect = self.detail_made = None
 
 
 class ObjItem(QGraphicsObject):
@@ -360,22 +367,40 @@ class Canvas(QGraphicsView):
         near = self.visible_pages()
         now = set(id(i) for i in self.visible_pages(0))
         todo = sorted(near, key=lambda i: id(i) not in now)
+        view = self.mapToScene(self.viewport().rect()).boundingRect()
         done = 0
         for it in todo:
-            want = (round(s, 3), self.doc.version, self.doc.entry(it.key)["rot"])
+            rot = self.doc.entry(it.key)["rot"]
+            r = it.rect()
+            # Con zoom alto la página entera serían cientos de MB: se dibuja entera a menos resolución
+            # y, encima, nítido solo el trozo que se ve (y un poco alrededor).
+            sb = s if r.width() * r.height() * s * s <= BIG else (BIG / (r.width() * r.height())) ** .5
+            want = (round(sb, 3), self.doc.version, rot)
             if it.made != want:
-                it.img, it.made = D.render_page(self.doc.page(it.key), s), want
+                it.img, it.made = D.render_page(self.doc.page(it.key), sb), want
                 it.update()
                 done += 1
-            pg_rot = self.doc.entry(it.key)["rot"]
+            if sb < s and id(it) in now:
+                seen = it.mapFromScene(view).boundingRect() & r
+                if it.detail_rect is None or it.detail_made != (round(s, 3), self.doc.version, rot) or not it.detail_rect.contains(seen):
+                    m = max(seen.width(), seen.height()) * .5
+                    clip = seen.adjusted(-m, -m, m, m) & r
+                    it.detail = D.render_page(self.doc.page(it.key), s, (clip.left(), clip.top(), clip.right(), clip.bottom()))
+                    it.detail_rect, it.detail_made = clip, (round(s, 3), self.doc.version, rot)
+                    it.update()
+                    done += 1
+            elif it.detail is not None:
+                it.detail = it.detail_rect = it.detail_made = None
+                it.update()
             for c in it.childItems():
                 if isinstance(c, ObjItem):
                     o = self.obj(c.oid)
                     if not o:
                         continue
-                    want_o = (round(s, 3), pg_rot, tuple((k, v) for k, v in o.items() if k != "data"), id(o.get("data")))
+                    so = min(s, (BIG / max(1.0, c.size.width() * c.size.height())) ** .5)   # lo añadido, igual de limitado
+                    want_o = (round(so, 3), rot, tuple((k, v) for k, v in o.items() if k != "data"), id(o.get("data")))
                     if c.made != want_o:
-                        c.img, c.made = D.render_obj(o, pg_rot, s), want_o
+                        c.img, c.made = D.render_obj(o, rot, so), want_o
                         c.update()
                         done += 1
             if done >= 4:                   # poco a poco, para que la ventana no se congele en PDFs grandes
@@ -383,8 +408,8 @@ class Canvas(QGraphicsView):
                 return
         keep = set(id(i) for i in near)
         for it in self.items.values():      # libera memoria de páginas lejanas
-            if id(it) not in keep and it.img is not None:
-                it.img, it.made = None, None
+            if id(it) not in keep and (it.img is not None or it.detail is not None):
+                it.forget()
 
     def drawBackground(self, p, rect):
         p.fillRect(rect, self.backgroundBrush())

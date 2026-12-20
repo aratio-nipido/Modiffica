@@ -810,6 +810,7 @@ w.s.put("updates", True)
 check(U.apply_pending(raiz) and b'VERSION = "9.9"' in (raiz / "modiffica" / "core.py").read_bytes()
       and (raiz / "modiffica.anterior" / "ui.py").exists() and U.pending() is None and not U.PENDING.exists(),
       "la versión descargada se instala (guardando la anterior) y no se vuelve a instalar")
+check(any((raiz / "modiffica" / "__pycache__").glob("core.*.pyc")), "y queda ya compilada para arrancar antes")
 check(not U.apply_pending(raiz), "si no hay nada descargado, no hace nada")
 U.keep_pending("9.9", sha, datos[:100])
 check(U.pending() is None and not U.apply_pending(raiz) and not U.PENDING.exists(), "un archivo pendiente dañado se descarta")
@@ -856,6 +857,16 @@ w.show()
 sp.finish()
 gone.exec()
 check(__import__("time").monotonic() - t0 < 2, "al abrirse la ventana, la animación se desvanece y se cierra")
+t0 = __import__("time").monotonic()
+sp = arranque.start()
+pronto = __import__("time").monotonic() - t0
+otra = ui.Window()                                   # se prepara mientras el logo se mueve
+check(sp is not None and sp.isVisible() and pronto < 1 and not sp.held, "el logo sale sin esperar y la ventana se prepara a la vez", pronto)
+sp = arranque.wait(sp)
+check(sp.held and arranque.OUT / 1000 - .3 < __import__("time").monotonic() - t0 < 4, "y la ventana sale al acabar la animación")
+otra.show()
+sp.finish()
+otra.close()
 # Aviso «Más programas de Adam»
 from modiffica import familia  # noqa: E402
 w.show()
@@ -914,4 +925,68 @@ app.processEvents()
 check(w.doc is not None and w.doc.path == str(out), "y el PDF se abre en la ventana que ya estaba abierta")
 w.unica.cerrar()
 check(not segundo(), "al reiniciar tras actualizar, la versión nueva sí abre su ventana")
+# Miniaturas: solo las de alrededor de lo que se ve; las lejanas se sueltan
+import time  # noqa: E402
+largo = pymupdf.open()
+for i in range(150):
+    largo.new_page(width=595 if i % 7 else 842, height=842 if i % 7 else 595).insert_text((72, 72), f"Página {i + 1}")
+w.set_doc(D.Document(largo.tobytes()))
+w.thumbs.show()
+
+
+def esperar(seg):
+    fin = time.time() + seg
+    while time.time() < fin:
+        app.processEvents()
+
+
+hecha = lambda i: w.thumbs.item(i).data(Qt.UserRole + 1) is not None   # noqa: E731
+esperar(1.5)
+alto_antes = w.thumbs.visualItemRect(w.thumbs.item(7)).height()
+check(hecha(0) and not hecha(149), "solo se hacen las miniaturas que se ven")
+check(alto_antes < w.thumbs.visualItemRect(w.thumbs.item(8)).height(), "las páginas apaisadas tienen su tamaño antes de hacerse")
+w.thumbs.scrollToItem(w.thumbs.item(149))
+esperar(1.5)
+check(hecha(149) and not hecha(0), "al bajar se hacen las de abajo y se sueltan las de arriba")
+# Zoom alto: la página entera en menos resolución y nítido solo el trozo que se ve
+from modiffica import lienzo  # noqa: E402
+w.canvas.set_zoom(6)
+esperar(1.5)
+vistas = [it for it in w.canvas.items.values() if it.detail is not None]
+grande = max(it.img.width() * it.img.height() for it in w.canvas.items.values() if it.img is not None)
+check(vistas and grande <= lienzo.BIG * 1.01 and all(it.detail.width() * it.detail.height() <= lienzo.BIG * 2.5 for it in vistas),
+      "con zoom alto no se dibuja la página entera a tamaño completo", (len(vistas), grande))
+w.canvas.set_zoom(1)
+esperar(0.5)
+check(all(it.detail is None for it in w.canvas.items.values()), "al volver al 100 % se suelta el trozo nítido")
+w.set_doc(None)
+# Exportar con barra de progreso: se puede cancelar y no deja archivos a medias
+from modiffica import exportar  # noqa: E402
+carpeta = Path(tempfile.mkdtemp(prefix="modiffica-exportar-"))
+parar = lambda k, n: k < 2   # noqa: E731
+try:
+    exportar.export_images(largo, str(carpeta), "Largo", "png", 30, list(range(5)), parar)
+    cancelado = False
+except exportar.Cancelado:
+    cancelado = True
+check(cancelado and not list(carpeta.iterdir()), "cancelar la exportación de imágenes borra las que ya había hecho")
+vistos = []
+exportar.export_text(largo, str(carpeta / "t.txt"), list(range(5)), lambda k, n: vistos.append((k, n)) or True)
+check(vistos == [(k, 5) for k in range(5)] and (carpeta / "t.txt").is_file(), "la exportación avisa de por dónde va", vistos)
+bar = ui.Progress(w, "…", 5)
+check(bar(1, 5) and bar.dlg.value() == 1, "la barra de progreso avanza")
+bar.dlg.cancel()
+check(not bar(2, 5), "y «Cancelar» la para")
+bar.close()
+# Deshacer: las copias del PDF van a un archivo temporal, no a la memoria, y se borran cuando ya no hacen falta
+sdoc = D.Document(src.tobytes())
+sk = sdoc.pages[0]["key"]
+sdoc.mark(sk, [[72, 90, 200, 104]], "resaltar")
+snap = sdoc.undo_stack[-1]["src"]
+snap_path = snap.path
+check(snap.data is None and os.path.isfile(snap_path), "deshacer guarda la copia del PDF en un archivo temporal")
+del snap
+check(sdoc.undo() and not sdoc.marks(sk), "deshacer un resaltado")
+check(not os.path.exists(snap_path), "la copia ya usada se borra")
+check(sdoc.redo() and len(sdoc.marks(sk)) == 1, "rehacer un resaltado")
 print("Todo bien.")
