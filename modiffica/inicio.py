@@ -5,7 +5,7 @@ from pathlib import Path
 from PySide6.QtCore import QStandardPaths, QUrl, Qt
 from PySide6.QtGui import QDesktopServices, QIcon, QKeySequence
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QDialog, QFileDialog, QHBoxLayout, QHeaderView, QLabel,
-                               QLineEdit, QListWidget, QListWidgetItem, QMenu, QPushButton, QStackedWidget, QToolButton,
+                               QLineEdit, QListWidget, QListWidgetItem, QMenu, QPushButton, QSizePolicy, QStackedWidget, QToolButton,
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 from . import core, style
 from .idioma import tr, trf
@@ -109,7 +109,9 @@ class Home(QWidget):
         side = QWidget()
         side.setObjectName("homeside")
         side.setAttribute(Qt.WA_StyledBackground)
-        side.setFixedWidth(232)
+        side.setMinimumWidth(232)              # crece un poco con la letra grande (Preferencias)
+        side.setMaximumWidth(290)
+        side.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Preferred)
         sv = QVBoxLayout(side)
         sv.setContentsMargins(12, 14, 12, 12)
         sv.setSpacing(2)
@@ -237,7 +239,7 @@ class Home(QWidget):
         m.exec(b.mapToGlobal(b.rect().bottomLeft()))
 
     def add_folder(self):
-        start = self.win.s["carpeta"] or str(Path.home())
+        start = self.win.s.folder()
         path = QFileDialog.getExistingDirectory(self, tr('Agregar carpeta'), start)
         if not path:
             return
@@ -405,7 +407,7 @@ class CombineDialog(QDialog):
         self.update_buttons()
 
     def add(self):
-        start = self.win.s["carpeta"] or str(Path.home())
+        start = self.win.s.folder()
         paths, _f = QFileDialog.getOpenFileNames(self, tr('Añadir archivos'), start, tr('Documentos PDF') + " (*.pdf)")
         for p in paths:
             it = QListWidgetItem(style.icon("pagina", self.win.colors["dim"]), Path(p).name)
@@ -501,7 +503,8 @@ def build_menu(win):
     view = m.addMenu(tr('&Ver'))
     zoom = [act(view, tr('Acercar'), lambda: win.canvas.step_zoom(True), "Ctrl++", True),
             act(view, tr('Alejar'), lambda: win.canvas.step_zoom(False), "Ctrl+-", True),
-            act(view, tr('Ajustar al ancho'), lambda: win.canvas.fit_width(), "Ctrl+0", True)]
+            act(view, tr('Ajustar al ancho'), lambda: win.canvas.fit_width(), "Ctrl+0", True),
+            act(view, tr('Página entera'), lambda: win.canvas.fit_page(), None, True)]
     view.addSeparator()
     act(view, tr('Tema claro'), lambda: win.set_theme("claro"))
     act(view, tr('Tema oscuro'), lambda: win.set_theme("oscuro"))

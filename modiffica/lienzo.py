@@ -166,7 +166,7 @@ class Canvas(QGraphicsView):
 
     def __init__(self, win):
         super().__init__()
-        self.win, self.doc, self.items, self.zoom, self.fit = win, None, {}, 1.0, True
+        self.win, self.doc, self.items, self.zoom, self.fit = win, None, {}, 1.0, "ancho"   # fit: "ancho", "pagina" o False
         self.tool, self.accent, self.current = "cursor", "#F0A53A", -1
         self.editing, self.hover_line, self.lines_cache = None, None, {}
         self.setObjectName("desk")
@@ -203,6 +203,11 @@ class Canvas(QGraphicsView):
         self.doc = doc
         self.lines_cache.clear()
         self.current = -1
+        start = self.win.s["zoom"]          # zoom al abrir, elegido en Preferencias
+        if start in ("ancho", "pagina"):
+            self.fit = start
+        else:
+            self.fit, self.zoom = False, int(start) / 100
         self.rebuild()
         if doc:
             QTimer.singleShot(0, lambda: self.go_to(0))
@@ -227,7 +232,7 @@ class Canvas(QGraphicsView):
         sc.setSceneRect(-GAP * 2, 0, maxw + GAP * 4, y)
         self.refresh_objects()
         if self.fit:
-            self.fit_width()
+            self.refit()
         else:
             self.apply_zoom()
         if keep >= 0:
@@ -340,10 +345,24 @@ class Canvas(QGraphicsView):
         nxt = next((s for s in steps if s > z + .001), steps[-1]) if up else next((s for s in reversed(steps) if s < z - .001), steps[0])
         self.set_zoom(nxt, anchor)
 
+    def refit(self):
+        self.fit_page() if self.fit == "pagina" else self.fit_width()
+
+    def fit_page(self):
+        """Una página entera a la vista."""
+        if not self.items:
+            return
+        self.fit = "pagina"
+        tallest = max(it.rect().height() for it in self.items.values()) + GAP
+        by_h = (self.viewport().height() - 4) / (tallest * PX)
+        by_w = (self.viewport().width() - 4) / (self.scene().sceneRect().width() * PX)
+        self.zoom = max(ZOOM_MIN, min(ZOOM_MAX, by_h, by_w))
+        self.apply_zoom()
+
     def fit_width(self):
         if not self.items:
             return
-        self.fit = True
+        self.fit = "ancho"
         total = self.scene().sceneRect().width()
         avail = self.viewport().width() - 4
         if self.verticalScrollBar().isHidden() and self.scene().sceneRect().height() * avail / total > self.viewport().height():
@@ -355,7 +374,7 @@ class Canvas(QGraphicsView):
         super().resizeEvent(e)
         if self.fit and self.items:
             idx = self.current_index()
-            self.fit_width()
+            self.refit()
             if idx >= 0:
                 self.go_to(idx, keep_offset=True)
 

@@ -2,16 +2,16 @@
 import os, shutil, sys
 from pathlib import Path
 import pymupdf
-from PySide6.QtCore import QBuffer, QIODevice, QProcess, QRect, QSize, Qt, QTimer, QUrl
-from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QImage, QKeySequence, QPainter, QPixmap, QShortcut
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QFileDialog, QFrame,
-                               QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
+from PySide6.QtCore import QBuffer, QIODevice, QProcess, QRect, QSize, Qt, QTimer
+from PySide6.QtGui import QColor, QFont, QGuiApplication, QImage, QKeySequence, QPainter, QShortcut
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QColorDialog, QComboBox, QDialog, QFileDialog, QFrame,
+                               QHBoxLayout, QInputDialog, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
                                QMenu, QMessageBox, QSpinBox, QStackedWidget, QStyle, QStyledItemDelegate, QToolButton,
                                QVBoxLayout, QWidget)
 from . import core, documento as D, encabezado, idioma, inicio, marca, panel, style
 from .idioma import tr, trf
 from .lienzo import Canvas
-from .piezas import button, combo, label, row
+from .piezas import label
 
 IMAGE_EXT = ("png", "jpg", "jpeg", "bmp", "gif", "webp", "tif", "tiff")
 THUMB_W = 132
@@ -169,6 +169,7 @@ class Window(QMainWindow):
         self.shortcuts()
         self.set_tool("cursor")
         self.update_buttons()
+        QGuiApplication.styleHints().colorSchemeChanged.connect(lambda *_: self.s["tema"] == "sistema" and self.apply_style())
 
     # ---------- construir ----------
     def tool_button(self, name, tip, slot, text=None, check=False, key=None):
@@ -227,6 +228,7 @@ class Window(QMainWindow):
         self.zoom_btn.setCursor(Qt.PointingHandCursor)
         zm = QMenu(self.zoom_btn)
         zm.addAction(tr('Ajustar al ancho'), lambda: self.canvas.fit_width())
+        zm.addAction(tr('Página entera'), lambda: self.canvas.fit_page())
         for z in (50, 75, 100, 125, 150, 200, 300):
             zm.addAction(f"{z} %", lambda z=z: self.canvas.set_zoom(z / 100))
         self.zoom_btn.setMenu(zm)
@@ -255,6 +257,7 @@ class Window(QMainWindow):
         body.addWidget(self.panel)
         body.addWidget(rail)
         self.show_panel(self.s["panel"])
+        self.thumbs.setVisible(self.s["miniaturas"])
         v.addLayout(body, 1)
         return page
 
@@ -323,9 +326,16 @@ class Window(QMainWindow):
         fn()
 
     # ---------- aspecto ----------
+    def theme(self):
+        """«claro» u «oscuro»; con «sistema», el que tenga Windows."""
+        if self.s["tema"] != "sistema":
+            return self.s["tema"]
+        return "claro" if QGuiApplication.styleHints().colorScheme() == Qt.ColorScheme.Light else "oscuro"
+
     def apply_style(self):
-        self.colors = style.colors(self.s["tema"], self.s["accent"])
-        QApplication.instance().setStyleSheet(style.qss(self.s["tema"], self.s["accent"], core.DATA / "estilo"))
+        theme = self.theme()
+        self.colors = style.colors(theme, self.s["accent"])
+        QApplication.instance().setStyleSheet(style.qss(theme, self.s["accent"], core.DATA / "estilo", self.s["letra"]))
         for b, name in self.icons:
             b.setIcon(style.icon(name, self.colors["text"]))
         self.canvas.set_colors(self.colors)
@@ -354,7 +364,7 @@ class Window(QMainWindow):
     def open_dialog(self):
         if not self.can_leave():
             return
-        start = self.s["carpeta"] or str(Path.home() / "Documents")
+        start = self.s.folder()
         path, _f = QFileDialog.getOpenFileName(self, tr('Abrir un PDF'), start, tr('Documentos PDF') + " (*.pdf)")
         if path:
             self.open_path(path, asked=True)
@@ -510,7 +520,7 @@ class Window(QMainWindow):
             return
         self.canvas.finish_edit()
         exts = " ".join(f"*.{e}" for e in IMAGE_EXT)
-        path, _f = QFileDialog.getOpenFileName(self, tr('Insertar una imagen'), self.s["carpeta"] or str(Path.home()), tr('Imágenes') + f" ({exts})")
+        path, _f = QFileDialog.getOpenFileName(self, tr('Insertar una imagen'), self.s.folder(), tr('Imágenes') + f" ({exts})")
         if path:
             img = QImage(path)
             if img.isNull():
@@ -670,7 +680,7 @@ class Window(QMainWindow):
             base = Path(self.doc.path)
             suggest = str(base.with_name(base.stem + tr(' (editado)') + ".pdf"))
         else:                                # PDF nuevo (creado o combinado): aún no tiene nombre
-            folder = Path(self.s["carpeta"] or Path.home())
+            folder = Path(self.s.folder())
             suggest = str(folder / (getattr(self.doc, "suggest", None) or tr('Documento') + ".pdf"))
         path, _f = QFileDialog.getSaveFileName(self, tr('Guardar como'), suggest, tr('Documentos PDF') + " (*.pdf)")
         if not path:
@@ -682,6 +692,7 @@ class Window(QMainWindow):
     def write(self, path):
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
+            self.keep_copy(path)
             self.doc.save(path)
         except PermissionError:
             QApplication.restoreOverrideCursor()
@@ -696,6 +707,19 @@ class Window(QMainWindow):
         self.update_title()
         self.toast(trf('Guardado en {0}', path))
         return True
+
+    def keep_copy(self, path):
+        """Con la preferencia «copia», antes de cambiar un PDF por primera vez se guarda el original junto a él."""
+        if not self.s["copia"] or not os.path.isfile(path) or getattr(self.doc, "copied", None) == path:
+            return
+        p = Path(path)
+        dest = p.with_name(p.stem + ' (original)' + p.suffix)
+        n = 2
+        while dest.exists():
+            dest = p.with_name(f"{p.stem} (original {n}){p.suffix}")
+            n += 1
+        shutil.copy2(p, dest)
+        self.doc.copied = path
 
     def can_leave(self):
         self.canvas.finish_edit()
@@ -735,8 +759,9 @@ class Window(QMainWindow):
                 self.insert_image_data(img, Path(path).read_bytes() if path.lower().endswith((".png", ".jpg", ".jpeg")) else None)
 
     # ---------- ajustes ----------
-    def open_settings(self, check=False):
-        dlg = SettingsDialog(self)
+    def open_settings(self, check=False, page=None):
+        from .preferencias import PrefsDialog
+        dlg = PrefsDialog(self, "actualizar" if check else page)
         if check:
             QTimer.singleShot(0, dlg.check)
         dlg.exec()
@@ -792,7 +817,7 @@ class Window(QMainWindow):
         if not self.can_leave():
             return
         exts = " ".join(f"*.{e}" for e in IMAGE_EXT)
-        paths, _f = QFileDialog.getOpenFileNames(self, tr('Crear un PDF a partir de imágenes'), self.s["carpeta"] or str(Path.home()),
+        paths, _f = QFileDialog.getOpenFileNames(self, tr('Crear un PDF a partir de imágenes'), self.s.folder(),
                                                  tr('Imágenes') + f" ({exts})")
         if not paths:
             return
@@ -860,69 +885,6 @@ class Window(QMainWindow):
         QApplication.instance().quit()
 
 
-class SettingsDialog(QDialog):
-    def __init__(self, win):
-        super().__init__(win)
-        self.win, s = win, win.s
-        self.setWindowTitle(tr('Ajustes'))
-        self.setMinimumWidth(520)
-        v = QVBoxLayout(self)
-        v.setContentsMargins(24, 22, 24, 20)
-        v.setSpacing(12)
-        v.addWidget(label(tr('Ajustes'), "h1"))
-        g = QGridLayout()
-        g.setHorizontalSpacing(14)
-        g.setVerticalSpacing(10)
-        self.theme = combo([(tr('Oscuro'), "oscuro"), (tr('Claro'), "claro")], s["tema"])
-        self.accent = QComboBox()
-        for k, (name, color, _h, _t) in style.ACCENTS.items():
-            pm = QPixmap(14, 14)
-            pm.fill(QColor(color))
-            self.accent.addItem(QIcon(pm), name, k)
-        self.accent.setCurrentIndex(max(0, self.accent.findData(s["accent"])))
-        self.lang = combo([(tr(n), k) for k, n in idioma.LANGS], s["idioma"])
-        self.auto = QCheckBox(tr('Buscar actualizaciones automáticamente'))
-        self.auto.setChecked(s["updates"])
-        g.addWidget(label(tr('Tema')), 0, 0)
-        g.addWidget(self.theme, 0, 1)
-        g.addWidget(label(tr('Color')), 1, 0)
-        g.addWidget(self.accent, 1, 1)
-        g.addWidget(label(tr('Idioma')), 2, 0)
-        g.addWidget(self.lang, 2, 1)
-        g.setColumnStretch(1, 1)
-        v.addLayout(g)
-        self.lang_note = label("", "dim", True)
-        v.addWidget(self.lang_note)
-        v.addWidget(self.auto)
-        self.up_msg = label("", "dim")
-        v.addLayout(row(button(tr('Buscar ahora'), self.check), self.up_msg, None))
-        v.addSpacing(8)
-        v.addWidget(label(tr('Acerca de'), "h2"))
-        v.addWidget(label(trf('{0} {1} · de {2} · hecho por {3}', core.APP, core.VERSION, core.BRAND, core.DEVELOPER), "dim"))
-        v.addWidget(label(tr('Software libre (licencia AGPL-3.0). Usa PyMuPDF (AGPL-3.0) y Qt (LGPL-3.0).'), "dim", True))
-        v.addLayout(row(button(tr('Ver el código'), lambda: QDesktopServices.openUrl(QUrl(f"https://github.com/{core.REPO}"))), None,
-                        button(tr('Cerrar'), self.accept, True)))
-        self.theme.currentIndexChanged.connect(self.apply)
-        self.accent.currentIndexChanged.connect(self.apply)
-        self.lang.currentIndexChanged.connect(self.lang_changed)
-        self.auto.toggled.connect(lambda v_: s.put("updates", v_))
-        if win.updater:
-            win.updater.said.connect(self.up_msg.setText)
-
-    def apply(self):
-        self.win.s.put("tema", self.theme.currentData())
-        self.win.s.put("accent", self.accent.currentData())
-        self.win.apply_style()
-
-    def lang_changed(self):
-        self.win.s.put("idioma", self.lang.currentData())
-        self.lang_note.setText(tr('El idioma cambiará la próxima vez que abras Modiffica.'))
-
-    def check(self):
-        if self.win.updater:
-            self.win.updater.check(True)
-
-
 def image_for_pdf(path):
     """(ancho, alto, bytes) de una imagen lista para meterla en un PDF, ya girada según su EXIF. None si no se puede leer."""
     from PySide6.QtGui import QImageReader, QImageIOHandler
@@ -983,6 +945,8 @@ def main():
         w.updater = None
     w.show()
     files = [a for a in sys.argv[1:] if a.lower().endswith(".pdf") and os.path.isfile(a)]
+    if not files and w.s["al_abrir"] == "ultimo":
+        files = [p for p in w.s["recientes"][:1] if os.path.isfile(p)]
     if files:
         QTimer.singleShot(0, lambda: w.open_path(files[0], asked=True))
     if "--actualizado" in sys.argv:
