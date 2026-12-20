@@ -78,6 +78,7 @@ class Thumbs(QListWidget):
 
     def fill(self, doc):
         cur = self.currentRow()
+        chosen = set(self.selected_keys()) if len(self.selectedItems()) > 1 else set()   # p. ej. tras girar varias
         self.blockSignals(True)
         self.clear()
         if doc:
@@ -89,6 +90,10 @@ class Thumbs(QListWidget):
         self.blockSignals(False)
         if doc and cur >= 0:
             self.setCurrentRow(min(cur, self.count() - 1), QItemSelectionModel_Current())
+        kept = [self.item(i) for i in range(self.count()) if self.item(i).data(Qt.UserRole) in chosen]
+        if len(kept) > 1:                        # siguen elegidas las mismas páginas
+            for it in kept:
+                it.setSelected(True)
         self.timer.start()
 
     def keys(self):
@@ -307,16 +312,24 @@ class Window(QMainWindow):
         return self.props
 
     def shortcuts(self):
-        for key, fn in ((QKeySequence.Open, self.open_dialog), (QKeySequence.Save, self.save), (QKeySequence.SaveAs, self.save_as),
-                        (QKeySequence.Undo, self.undo), (QKeySequence.Redo, self.redo), ("Ctrl+Y", self.redo),
-                        (QKeySequence.ZoomIn, lambda: self.canvas.step_zoom(True)), ("Ctrl+=", lambda: self.canvas.step_zoom(True)),
-                        (QKeySequence.ZoomOut, lambda: self.canvas.step_zoom(False)), ("Ctrl+0", lambda: self.canvas.fit_width()),
-                        ("Ctrl+P", self.print_doc), ("Ctrl+W", self.close_doc), ("Ctrl+K", self.open_settings),
-                        ("Ctrl+Q", self.close), ("Ctrl+N", self.create_blank),
-                        ("T", lambda: self.set_tool("texto")), ("E", lambda: self.set_tool("cambiar")), ("I", self.insert_image)):
-            sc = QShortcut(QKeySequence(key), self)
-            sc.setContext(Qt.WindowShortcut)
-            sc.activated.connect(lambda fn=fn, plain=isinstance(key, str) and len(key) == 1: self.shortcut(fn, plain))
+        # Cada tecla una sola vez: si dos atajos usan la misma (en Windows, Rehacer ya es Ctrl+Y), Qt no ejecuta ninguno.
+        seen = set()
+        for keys, fn in ((QKeySequence.Open, self.open_dialog), (QKeySequence.Save, self.save), (QKeySequence.SaveAs, self.save_as),
+                         (QKeySequence.Undo, self.undo), ((QKeySequence.Redo, "Ctrl+Y", "Ctrl+Shift+Z"), self.redo),
+                         ((QKeySequence.ZoomIn, "Ctrl+="), lambda: self.canvas.step_zoom(True)),
+                         (QKeySequence.ZoomOut, lambda: self.canvas.step_zoom(False)), ("Ctrl+0", lambda: self.canvas.fit_width()),
+                         ("Ctrl+P", self.print_doc), ("Ctrl+W", self.close_doc), ("Ctrl+K", self.open_settings),
+                         ("Ctrl+Q", self.close), ("Ctrl+N", self.create_blank),
+                         ("T", lambda: self.set_tool("texto")), ("E", lambda: self.set_tool("cambiar")), ("I", self.insert_image)):
+            for key in keys if isinstance(keys, tuple) else (keys,):
+                for seq in QKeySequence.keyBindings(key) if isinstance(key, QKeySequence.StandardKey) else [QKeySequence(key)]:
+                    name = seq.toString()
+                    if not name or name in seen:
+                        continue
+                    seen.add(name)
+                    sc = QShortcut(seq, self)
+                    sc.setContext(Qt.WindowShortcut)
+                    sc.activated.connect(lambda fn=fn, plain=isinstance(key, str) and len(key) == 1: self.shortcut(fn, plain))
 
     def shortcut(self, fn, plain=False):
         if self.canvas.editing or plain and isinstance(QApplication.focusWidget(), (QLineEdit, QSpinBox)):
