@@ -1,7 +1,7 @@
 """Animación corta del logo al arrancar (≈2,5 s): el cursor escribe en la hoja y luego cambia lo escrito.
 Sale antes de que se abra la ventana, y un clic se la salta."""
 from PySide6.QtCore import QEasingCurve, QEventLoop, QPointF, QRectF, Qt, QTimer, QVariantAnimation, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QWidget
 from . import core
 
@@ -80,25 +80,23 @@ class Splash(QWidget):
             self.hold()
 
 
-def play():
-    """Muestra la animación y espera a que llegue al final (o a que se la salten con un clic).
-    Devuelve la ventanita, que sigue a la vista hasta que se llama a finish(); None si no se ha podido mostrar."""
-    try:
-        sp = Splash()
-        loop = QEventLoop()
-        sp.ready.connect(loop.quit)
-        QTimer.singleShot(TOTAL + 2000, loop.quit)           # por si acaso: nunca se queda esperando
-        sp.start()
-        loop.exec()
-        return sp
-    except Exception:                                        # la animación nunca debe impedir que se abra el programa
-        return None
-
-
     def paintEvent(self, _e):
+        q = QPainter(self)
+        self.draw(q)
+        q.end()
+
+    def frame(self):
+        """El fotograma actual como imagen (para las pruebas y las capturas)."""
+        img = QImage(self.size(), QImage.Format_ARGB32_Premultiplied)
+        img.fill(Qt.transparent)
+        q = QPainter(img)
+        self.draw(q)
+        q.end()
+        return img
+
+    def draw(self, q):
         t = self.t
         o = 1 - part(t, OUT, TOTAL) if t > OUT else 1.0     # desvanecido final
-        q = QPainter(self)
         q.setRenderHint(QPainter.Antialiasing)
         # La baldosa verde crece un poco al aparecer.
         s = .82 + .18 * part(t, 0, 300)
@@ -174,4 +172,18 @@ def play():
         q.setFont(f)
         q.setPen(PAGE)
         q.drawText(QRectF(0, 214, 280, 44), Qt.AlignCenter, core.APP)
-        q.end()
+
+
+def play():
+    """Muestra la animación y espera a que llegue al final (o a que se la salten con un clic).
+    Devuelve la ventanita, que sigue a la vista hasta que se llama a finish(); None si no se ha podido mostrar."""
+    try:
+        sp = Splash()
+        loop = QEventLoop()
+        sp.ready.connect(loop.quit)
+        QTimer.singleShot(TOTAL + 2000, loop.quit)           # por si acaso: nunca se queda esperando
+        sp.start()
+        loop.exec()
+        return sp
+    except Exception:                                        # la animación nunca debe impedir que se abra el programa
+        return None

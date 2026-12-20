@@ -250,9 +250,9 @@ t0 = __import__("time").monotonic()
 sp = arranque.play()
 check(sp is not None and sp.isVisible() and not w.isVisible() and arranque.OUT / 1000 - .2 < __import__("time").monotonic() - t0 < 4,
       "la animación del logo sale antes que la ventana y espera a terminar")
-mid = QImage(sp.size(), QImage.Format_ARGB32)
-sp.render(mid)
-check(mid.pixelColor(140, 140) != QColor(0, 0, 0, 0), "la animación se ve")
+mid = sp.frame()
+check(mid.pixelColor(140, 140).alpha() == 255 and mid.pixelColor(140, 140) != mid.pixelColor(140, 20), "la animación se ve",
+      f"t={sp.t} centro={mid.pixelColor(140, 140).name(QColor.HexArgb)} arriba={mid.pixelColor(140, 20).name(QColor.HexArgb)}")
 gone = QEventLoop()
 sp.destroyed.connect(gone.quit)
 QTimer.singleShot(3000, gone.quit)
