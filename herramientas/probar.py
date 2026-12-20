@@ -6,6 +6,8 @@ Uso:  python herramientas/probar.py
 import os, sys, tempfile
 from pathlib import Path
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # la consola de Windows (cp1252) no sabe escribir «✕»
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("MODIFFICA_DATA", tempfile.mkdtemp(prefix="modiffica-prueba-"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
