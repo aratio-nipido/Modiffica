@@ -15,6 +15,7 @@ from PySide6.QtGui import QImage
 from . import core
 
 UNDO_MAX = 60
+HEAVY_MAX = 400_000_000   # bytes de copias enteras del PDF que puede guardar el historial (cambiar textos en PDFs grandes)
 _ids = itertools.count(1)
 
 
@@ -176,20 +177,40 @@ class Document(QObject):
     # ---------- deshacer ----------
     def _state(self, heavy):
         return dict(pages=copy.deepcopy(self.pages), objs={k: [dict(o) for o in v] for k, v in self.objs.items()},
-                    src=self.src.tobytes() if heavy else None, version=self.version)
+                    src=self.src.tobytes() if heavy else None, version=self.version, dirty=self.dirty)
+
+    @staticmethod
+    def _trim(stack):
+        """Olvida los pasos más antiguos si hay demasiados o si las copias del PDF ocupan demasiada memoria."""
+        del stack[:-UNDO_MAX]
+        while len(stack) > 1 and sum(len(st["src"]) for st in stack if st["src"] is not None) > HEAVY_MAX:
+            del stack[0]
 
     def begin(self, heavy=False):
         """Llamar justo antes de cada cambio. `heavy` si va a cambiar `src` (se guarda una copia entera)."""
         self.undo_stack.append(self._state(heavy))
-        del self.undo_stack[:-UNDO_MAX]
         self.redo_stack.clear()
+        self._trim(self.undo_stack)
         self.dirty = True
+
+    def cancel_last(self):
+        """Deshace el último paso sin dejarlo para rehacer, como si no hubiera pasado (p. ej. abrir un texto y no cambiarlo)."""
+        if not self.undo_stack:
+            return
+        st = self.undo_stack.pop()
+        self.pages, self.objs = st["pages"], st["objs"]
+        if st["src"] is not None:
+            self.src = pymupdf.open(stream=st["src"], filetype="pdf")
+            self.version += 1
+        self.dirty = st["dirty"]
+        self.changed.emit("paginas")
 
     def _swap(self, take, give):
         if not take:
             return False
         st = take.pop()
         give.append(self._state(st["src"] is not None))
+        self._trim(give)
         self.pages, self.objs = st["pages"], st["objs"]
         if st["src"] is not None:
             self.src = pymupdf.open(stream=st["src"], filetype="pdf")
@@ -273,13 +294,13 @@ class Document(QObject):
         pr = page.rect * page.derotation_matrix     # página sin girar
         # Llega hasta donde acaba el texto en el otro lado de la página (mismo margen), o algo más que la línea.
         if line["rot"] == 0:
-            rect = [x0 - 1, y0, max(x1 + 20, pr.x1 - (x0 - pr.x0)), y1]
+            rect = [x0, y0, max(x1 + 20, pr.x1 - (x0 - pr.x0)), y1]
         elif line["rot"] == 180:
-            rect = [min(x0 - 20, pr.x0 + (pr.x1 - x1)), y0, x1 + 1, y1]
+            rect = [min(x0 - 20, pr.x0 + (pr.x1 - x1)), y0, x1, y1]
         elif line["rot"] == 90:
-            rect = [x0, min(y0 - 20, pr.y0 + (pr.y1 - y1)), x1, y1 + 1]
+            rect = [x0, min(y0 - 20, pr.y0 + (pr.y1 - y1)), x1, y1]
         else:
-            rect = [x0, y0 - 1, x1, max(y1 + 20, pr.y1 - (y0 - pr.y0))]
+            rect = [x0, y0, x1, max(y1 + 20, pr.y1 - (y0 - pr.y0))]
         o["rect"] = rect
         fit_text(o)
         return self.add(key, o, record=False)

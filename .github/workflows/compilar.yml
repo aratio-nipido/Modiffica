@@ -59,6 +59,19 @@ jobs:
           $env:QT_QPA_PLATFORM = "offscreen"
           $env:MODIFFICA_DATA = "$env:RUNNER_TEMP\datos"
           build\Modiffica\python\python.exe -s -c "import sys; sys.path.insert(0, r'build\Modiffica'); import pymupdf; from PySide6.QtWidgets import QApplication; app = QApplication([]); from modiffica import ui; w = ui.Window(); print('OK', pymupdf.version)"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # Lo esencial de verdad (abrir, editar, guardar) con el mismo Python y librerías que llevará el instalador.
+          build\Modiffica\python\python.exe -s herramientas\probar.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Comprobar que la versión publicada coincide con el código
+        if: github.event_name == 'release'
+        shell: pwsh
+        run: |
+          # Si no coinciden, el instalador y la actualización llevarían otro número y la actualización automática fallaría.
+          $version = (Select-String -Path modiffica\core.py -Pattern '^VERSION = "(.+)"').Matches[0].Groups[1].Value
+          $tag = "${{ github.event.release.tag_name }}" -replace '^v', ''
+          if ($tag -ne $version) { Write-Error "La versión publicada ($tag) no coincide con VERSION en modiffica/core.py ($version)."; exit 1 }
 
       - name: Crear el instalador
         shell: pwsh

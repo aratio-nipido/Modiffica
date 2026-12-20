@@ -1,7 +1,7 @@
 """La zona central: las páginas una debajo de otra, y todo lo que se hace sobre ellas con el ratón."""
 import pymupdf
-from PySide6.QtCore import QEvent, QPointF, QRectF, QSizeF, Qt, QTimer, Signal
-from PySide6.QtGui import QBrush, QColor, QCursor, QFont, QImage, QKeySequence, QPainter, QPen, QTextOption
+from PySide6.QtCore import QPointF, QRectF, QSizeF, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QKeySequence, QPainter, QPen, QTextOption
 from PySide6.QtWidgets import QApplication, QStyle, QGraphicsItem, QGraphicsObject, QGraphicsRectItem, QGraphicsScene, QGraphicsView, QPlainTextEdit
 from . import documento as D
 from .idioma import tr
@@ -429,12 +429,21 @@ class Canvas(QGraphicsView):
         return True
 
     def moved(self, item):
-        """Al soltar tras mover o cambiar el tamaño: se apunta en el documento."""
-        page = self.page_of(item)
-        pg = self.doc.page(page.key)
-        d = to_f(QRectF(item.pos(), item.size))
-        u = d * pg.derotation_matrix
-        self.doc.update(item.oid, rect=[u.x0, u.y0, u.x1, u.y1])
+        """Al soltar tras mover o cambiar el tamaño: se apunta en el documento, en un solo paso de deshacer.
+        Con varios seleccionados, Qt los mueve todos pero solo avisa al que se arrastró: se miran todos."""
+        changes = []
+        for it in dict.fromkeys([item, *self.selected_items()]):
+            o = self.obj(it.oid)
+            if not o or it.parentItem() is None:
+                continue
+            u = to_f(QRectF(it.pos(), it.size)) * self.doc.page(it.parentItem().key).derotation_matrix
+            rect = [u.x0, u.y0, u.x1, u.y1]
+            if any(abs(a - b) > .01 for a, b in zip(rect, o["rect"])):
+                changes.append((it.oid, rect))
+        if changes:
+            self.doc.begin()
+            for oid, rect in changes:
+                self.doc.update(oid, record=False, rect=rect)
 
     # ---------- ratón ----------
     def page_at(self, scene_pt):
@@ -568,16 +577,9 @@ class Canvas(QGraphicsView):
     def open_editor(self, page, item, rect, o, fresh=False):
         self.finish_edit()
         ed = Editor(self.viewport())
-        # La hoja de estilo general fija el tamaño de letra de todo: aquí se cambia también con estilo.
-        px = max(6, round(o["size"] * self.scale_px()))
-        ed.setStyleSheet(f"color: {o['color']}; font-family: '{o['font']}'; font-size: {px}px; "
-                         f"font-weight: {700 if o['bold'] else 400}; font-style: {'italic' if o['italic'] else 'normal'};")
         ed.setPlainText(o["text"])
-        al = {0: Qt.AlignLeft, 1: Qt.AlignHCenter, 2: Qt.AlignRight}.get(o["align"], Qt.AlignLeft)
-        doc_opt = ed.document().defaultTextOption()
-        doc_opt.setAlignment(al)
-        ed.document().setDefaultTextOption(doc_opt)
         self.editing = dict(editor=ed, page=page, item=item, rect=rect, o=o, fresh=fresh)
+        self.style_editor()
         self.place_editor()
         ed.show()
         ed.setFocus()
@@ -585,6 +587,21 @@ class Canvas(QGraphicsView):
         cur.movePosition(cur.MoveOperation.End)
         ed.setTextCursor(cur)
         ed.done.connect(lambda _c: QTimer.singleShot(0, self.finish_edit))
+        ed.grow()
+
+    def style_editor(self, **changes):
+        """Aplica el estilo del texto a la caja donde se escribe (también si se cambia mientras se escribe)."""
+        if not self.editing:
+            return
+        ed, o = self.editing["editor"], self.editing["o"]
+        o.update(changes)
+        # La hoja de estilo general fija el tamaño de letra de todo: aquí se cambia también con estilo.
+        px = max(6, round(o["size"] * self.scale_px()))
+        ed.setStyleSheet(f"color: {o['color']}; font-family: '{o['font']}'; font-size: {px}px; "
+                         f"font-weight: {700 if o['bold'] else 400}; font-style: {'italic' if o['italic'] else 'normal'};")
+        doc_opt = ed.document().defaultTextOption()
+        doc_opt.setAlignment({0: Qt.AlignLeft, 1: Qt.AlignHCenter, 2: Qt.AlignRight}.get(o["align"], Qt.AlignLeft))
+        ed.document().setDefaultTextOption(doc_opt)
         ed.grow()
 
     def place_editor(self):
@@ -622,6 +639,9 @@ class Canvas(QGraphicsView):
             return
         cur = self.obj(item.oid)
         if not cur:
+            return
+        if ed_info["fresh"] and text == cur["text"]:
+            self.doc.cancel_last()                 # se abrió un texto del PDF y no se cambió: queda como estaba
             return
         if not text.strip():
             self.doc.remove(item.oid, record=not ed_info["fresh"])

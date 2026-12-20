@@ -27,6 +27,7 @@ python Modiffica.pyw
 
 - `modiffica/` es el código (Python + PySide6). `documento.py` guarda el PDF y sus cambios; `lienzo.py` es la zona de las páginas; `ui.py` la ventana.
 - `instalador/` y `.github/workflows/compilar.yml` crean el instalador en GitHub Actions (Windows).
+- `herramientas/probar.py` prueba lo esencial (abrir, editar, guardar) sin abrir ventanas; GitHub Actions lo pasa antes de crear el instalador.
 - `herramientas/hacer_paquete.py` crea `Modiffica-actualizacion.zip` (actualización pequeña, solo código).
 
 ## Licencia
