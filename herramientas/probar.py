@@ -332,7 +332,7 @@ w.show()
 w.activateWindow()
 w.show_home()
 from modiffica import core  # noqa: E402
-check(w.s["bienvenida"] and not w.welcome.isHidden() and core.APP in w.welcome.hello.text() and core.BRAND in w.welcome.hello.text(),
+check(w.s["bienvenida"] and not w.welcome.isHidden() and core.APP in w.welcome.hello.text() and core.BRAND not in w.welcome.hello.text(),
       "la barra de bienvenida sale en el inicio")
 w.show_doc()
 check(w.welcome.isHidden(), "con el PDF a la vista no sale la barra de bienvenida")
@@ -601,18 +601,23 @@ check(av is not None and av.isVisible() and w.s["familia_visto"] and av.findChil
       "el aviso de otros programas sale la primera vez")
 av.close()
 check(familia.mostrar(w) is None, "después no vuelve a salir enseguida")
-w.s.put("familia_uso", familia.HORAS * 3600)
+import time  # noqa: E402
+w.s.put("familia_fecha", int(time.time()) - (familia.DIAS - 1) * 86400)
+check(familia.mostrar(w) is None, f"no sale antes de {familia.DIAS} días")
+w.s.put("familia_fecha", int(time.time()) - familia.DIAS * 86400 - 60)
 av = familia.mostrar(w)
-check(av is not None and w.s["familia_uso"] == 0, f"vuelve a salir tras {familia.HORAS} horas de uso")
+check(av is not None and time.time() - w.s["familia_fecha"] < 60, f"vuelve a salir tras {familia.DIAS} días")
 av.nunca.setChecked(True)
 av.accept()
-w.s.put("familia_uso", familia.HORAS * 3600)
+w.s.put("familia_fecha", 1)
 check(not w.s["familia"] and familia.mostrar(w) is None, "«No volver a mostrar» lo quita")
 pd = preferencias.PrefsDialog(w, "acerca")
 pd.family.setChecked(True)
 check(w.s["familia"] and familia.toca(w.s), "se puede volver a activar en Preferencias")
 pd.close()
-check(core.clean({"familia_uso": -5, "familia_visto": True}) == {"familia_visto": True}, "el tiempo de uso guardado se comprueba")
+check(core.clean({"familia_fecha": -5, "familia_visto": True}) == {"familia_visto": True}, "la fecha del último aviso se comprueba")
+w.s.put("familia_fecha", 0)
+check(not familia.toca(w.s) and w.s["familia_fecha"] > 0, "quien ya lo vio con la versión anterior no lo vuelve a ver enseguida")
 # Modiffica abierto una sola vez
 import subprocess  # noqa: E402
 from modiffica import unica  # noqa: E402

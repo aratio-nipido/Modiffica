@@ -235,7 +235,7 @@ class ToolsPage(QWidget):
 
 
 class WelcomeBar(QWidget):
-    """Barra de arriba de la pantalla de inicio: logo, «Te damos la bienvenida…», buscador de herramientas y ✕."""
+    """Barra de arriba de la pantalla de inicio: logo, «Te damos la bienvenida a Modiffica», buscador de herramientas y ✕."""
 
     def __init__(self, win):
         super().__init__()
@@ -286,7 +286,6 @@ class WelcomeBar(QWidget):
 
     def recolor(self, c):
         name = f'<span style="color:{c["text"]}; font-weight:600;">{core.APP}</span>'
-        brand = f'<span style="color:{c["dim"]};">· {core.BRAND}</span>'
-        self.hello.setText(tr('Te damos la bienvenida a {0}').format(name) + " " + brand)
+        self.hello.setText(tr('Te damos la bienvenida a {0}').format(name))
         self.close.setIcon(style.icon("cerrar", c["dim"]))
         self.search.actions()[0].setIcon(style.icon("buscar", c["dim"]))
