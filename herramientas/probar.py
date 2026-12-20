@@ -65,7 +65,27 @@ check("Cambiada con Modiffica € (ñ, á, ¿sí?)" in text, "el texto cambiado 
       ascii(text) + " | fuentes: " + ascii([f for p in res for f in p.get_fonts()]))
 check(len(res[0].get_images()) == 1, "la imagen se guarda")
 
+# Al prepararse, la ventana no debe sacar ninguna ventanita suelta (un widget sin padre que se muestra se ve un
+# instante como ventana aparte en Windows, mientras se mueve el logo).
+from PySide6.QtCore import QEvent, QObject  # noqa: E402
+
+
+class Sueltas(QObject):
+    def __init__(self):
+        super().__init__()
+        self.vistas = []
+
+    def eventFilter(self, o, e):
+        if e.type() == QEvent.Show and o.isWidgetType() and o.isWindow():
+            self.vistas.append(f"{type(o).__name__}#{o.objectName()}")
+        return False
+
+
+sueltas = Sueltas()
+app.installEventFilter(sueltas)
 w = ui.Window()
+app.removeEventFilter(sueltas)
+check(not sueltas.vistas, "preparar la ventana no abre ventanitas sueltas", sueltas.vistas)
 w.open_path(str(out), asked=True)
 check(w.doc is not None and len(w.doc.pages) == 2, "abrir en la ventana")
 
