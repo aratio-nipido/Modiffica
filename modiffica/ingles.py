@@ -43,6 +43,7 @@ TEXTOS = {
     "Ver el código": "View the source code", "Cerrar": "Close",
     "El idioma cambiará la próxima vez que abras Modiffica.": "The language will change the next time you open Modiffica.",
     "Modiffica actualizado a la versión {0}.": "Modiffica updated to version {0}.",
+    "Modiffica ya está abierto. Cierra esta ventana y vuelve a abrir el PDF.": "Modiffica is already open. Close this window and open the PDF again.",
     "Buscando…": "Checking…", "No se pudo comprobar. Inténtalo más tarde.": "Could not check. Try again later.",
     "Tienes la última versión": "You have the latest version", "Hay una versión nueva: {0}": "A new version is available: {0}",
     "Modiffica {0} disponible. Pulsa Actualizar, arriba a la derecha.": "Modiffica {0} is available. Click Update, at the top right.",
