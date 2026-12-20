@@ -41,10 +41,14 @@ class Splash(QWidget):
         self.setAttribute(Qt.WA_ShowWithoutActivating)       # el teclado es para la ventana de Modiffica
         self.setFixedSize(280, 280)
         self.t, self.held = 0.0, False
-        self.anim = QVariantAnimation(self, startValue=0.0, endValue=float(TOTAL), duration=TOTAL)
-        self.anim.setEasingCurve(QEasingCurve.Linear)
-        self.anim.valueChanged.connect(self.step)
-        self.anim.finished.connect(self.close)
+        # Dos tramos: la animación hasta quedarse quieta, y el desvanecido cuando ya se ve la ventana.
+        self.anim = QVariantAnimation(self, startValue=0.0, endValue=float(OUT), duration=OUT)
+        self.fade = QVariantAnimation(self, startValue=float(OUT), endValue=float(TOTAL), duration=TOTAL - OUT)
+        for an in (self.anim, self.fade):
+            an.setEasingCurve(QEasingCurve.Linear)
+            an.valueChanged.connect(self.step)
+        self.anim.finished.connect(self.hold)
+        self.fade.finished.connect(self.close)
 
     def start(self):
         """Se centra en la pantalla y empieza a moverse."""
@@ -56,27 +60,24 @@ class Splash(QWidget):
     def hold(self):
         if not self.held:
             self.held = True
-            self.anim.pause()
+            self.step(float(OUT))
             self.ready.emit()
 
     def finish(self):
         """La ventana ya está abierta: el logo se desvanece."""
+        self.anim.stop()
         self.held = True
-        if self.anim.state() == QVariantAnimation.Paused:
-            self.anim.resume()
-        elif self.anim.state() != QVariantAnimation.Running:
-            self.close()
+        self.fade.start()
 
     def step(self, t):
         self.t = t
         self.update()
-        if t >= OUT:
-            self.hold()
 
     def mousePressEvent(self, _e):
         """Un clic se salta la animación."""
         if not self.held:
-            self.anim.setCurrentTime(OUT)
+            self.anim.stop()
+            self.hold()
 
 
 def play():

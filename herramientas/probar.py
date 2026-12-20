@@ -286,4 +286,32 @@ pd.family.setChecked(True)
 check(w.s["familia"] and familia.toca(w.s), "se puede volver a activar en Preferencias")
 pd.close()
 check(core.clean({"familia_uso": -5, "familia_visto": True}) == {"familia_visto": True}, "el tiempo de uso guardado se comprueba")
+# Modiffica abierto una sola vez
+import subprocess  # noqa: E402
+from modiffica import unica  # noqa: E402
+otro = [sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); from PySide6.QtCore import QCoreApplication; "
+        "app = QCoreApplication([]); from modiffica import unica; print(unica.avisar(['Modiffica', sys.argv[2]]))",
+        str(Path(__file__).resolve().parent.parent), str(out)]
+
+
+def segundo():
+    """Ejecuta «otro Modiffica» aparte, mientras este atiende, y devuelve si se ha encontrado al abierto."""
+    p_ = subprocess.Popen(otro, stdout=subprocess.PIPE, text=True)
+    while p_.poll() is None:
+        app.processEvents()
+    return p_.stdout.read().strip() == "True"
+
+
+check(not segundo(), "si no hay ninguno abierto, se abre normalmente")
+w.set_doc(None)
+w.unica = unica.Servidor(app)
+pedidos = []
+w.unica.pedido.connect(pedidos.append)
+w.unica.pedido.connect(w.bring_front)
+r_ = segundo()
+check(w.unica.escuchando() and r_ and pedidos == [[str(out)]], "el segundo Modiffica pasa el PDF al que ya está abierto", (w.unica.escuchando(), r_, pedidos))
+app.processEvents()
+check(w.doc is not None and w.doc.path == str(out), "y el PDF se abre en la ventana que ya estaba abierta")
+w.unica.cerrar()
+check(not segundo(), "al reiniciar tras actualizar, la versión nueva sí abre su ventana")
 print("Todo bien.")
