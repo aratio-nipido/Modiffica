@@ -937,6 +937,17 @@ check(alto_antes < w.thumbs.visualItemRect(w.thumbs.item(8)).height(), "las pág
 w.thumbs.scrollToItem(w.thumbs.item(149))
 esperar(1.5)
 check(hecha(149) and not hecha(0), "al bajar se hacen las de abajo y se sueltan las de arriba")
+# Zoom alto: la página entera en menos resolución y nítido solo el trozo que se ve
+from modiffica import lienzo  # noqa: E402
+w.canvas.set_zoom(6)
+esperar(1.5)
+vistas = [it for it in w.canvas.items.values() if it.detail is not None]
+grande = max(it.img.width() * it.img.height() for it in w.canvas.items.values() if it.img is not None)
+check(vistas and grande <= lienzo.BIG * 1.01 and all(it.detail.width() * it.detail.height() <= lienzo.BIG * 2.5 for it in vistas),
+      "con zoom alto no se dibuja la página entera a tamaño completo", (len(vistas), grande))
+w.canvas.set_zoom(1)
+esperar(0.5)
+check(all(it.detail is None for it in w.canvas.items.values()), "al volver al 100 % se suelta el trozo nítido")
 w.set_doc(None)
 # Deshacer: las copias del PDF van a un archivo temporal, no a la memoria, y se borran cuando ya no hacen falta
 sdoc = D.Document(src.tobytes())

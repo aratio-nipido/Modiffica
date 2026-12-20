@@ -215,8 +215,9 @@ def render_obj(o, page_rot, scale):
     return img
 
 
-def render_page(page, scale):
-    pix = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
+def render_page(page, scale, clip=None):
+    """Imagen de la página (o solo del trozo `clip`, en medidas de la página tal como se ve)."""
+    pix = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False, clip=clip)
     return QImage(pix.samples, pix.width, pix.height, pix.stride, QImage.Format_RGB888).copy()
 
 
