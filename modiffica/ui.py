@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QColorDialog, QC
                                QHBoxLayout, QInputDialog, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
                                QMenu, QMessageBox, QSpinBox, QStackedWidget, QStyle, QStyledItemDelegate, QToolButton,
                                QVBoxLayout, QWidget)
-from . import core, documento as D, encabezado, herramientas, idioma, inicio, marca, panel, relleno, style
+from . import core, documento as D, encabezado, exportar, herramientas, idioma, inicio, marca, panel, relleno, style
 from .idioma import tr, trf
 from .lienzo import Canvas
 from .piezas import label
@@ -694,6 +694,71 @@ class Window(QMainWindow):
     def toggle_panel(self, mode):
         """Botón de la barrita: abre ese panel; si ya estaba abierto, lo oculta."""
         self.show_panel(not (self.panel.isVisible() and self.panel_mode == mode), mode)
+
+    # ---------- exportar ----------
+    def export(self):
+        """Exportar el PDF (con los cambios hechos) a imágenes, texto o Word."""
+        if not self.doc:
+            return
+        self.canvas.finish_edit()
+        dlg = exportar.ExportDialog(self)
+        if dlg.exec() != QDialog.Accepted:
+            return
+        opt = dlg.value()
+        self.last_export = opt["fmt"]
+        fmt = opt["fmt"]
+        stem = Path(self.doc.path).stem if self.doc.path else Path(getattr(self.doc, "suggest", None) or tr('Documento')).stem
+        folder = Path(self.doc.path).parent if self.doc.path else Path(self.s.folder())
+        if self.s["carpeta_fija"] and os.path.isdir(self.s["carpeta_fija"]):
+            folder = Path(self.s["carpeta_fija"])
+        kinds = {"png": tr('Imagen PNG') + " (*.png)", "jpg": tr('Imagen JPG') + " (*.jpg *.jpeg)",
+                 "txt": tr('Texto') + " (*.txt)", "docx": tr('Documento de Word') + " (*.docx)"}
+        path, _f = QFileDialog.getSaveFileName(self, tr('Exportar como'), str(folder / f"{stem}.{fmt}"), kinds[fmt])
+        if not path:
+            return
+        if not path.lower().endswith("." + fmt) and not (fmt == "jpg" and path.lower().endswith(".jpeg")):
+            path += "." + fmt
+        done = self.export_to(opt, path)
+        if not done:
+            return
+        text = trf('Exportado: {0}', Path(done[0]).name) if len(done) == 1 else trf('{0} imágenes exportadas en {1}', len(done), Path(path).parent)
+        box = QMessageBox(QMessageBox.Information, tr('Exportar un PDF'), text, parent=self)
+        opn = box.addButton(tr('Abrir'), QMessageBox.AcceptRole) if len(done) == 1 else None
+        show = box.addButton(tr('Mostrar en la carpeta'), QMessageBox.ActionRole)
+        box.addButton(tr('Cerrar'), QMessageBox.RejectRole)
+        box.exec()
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+        if opn is not None and box.clickedButton() is opn:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(done[0]))
+        elif box.clickedButton() is show:
+            inicio.show_in_folder(done[0])
+
+    def export_to(self, opt, path):
+        """Hace la exportación (sin preguntar nada). Devuelve los archivos creados, o None si no se pudo."""
+        fmt = opt["fmt"]
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        pdf, error = self.doc.build(), None
+        try:
+            pages = exportar.page_range(pdf, opt["first"], opt["last"])
+            if fmt in ("png", "jpg"):
+                done = exportar.export_images(pdf, str(Path(path).parent), Path(path).stem, fmt, opt["dpi"], pages)
+            elif fmt == "txt":
+                exportar.export_text(pdf, path, pages)
+                done = [path]
+            else:
+                exportar.export_docx(pdf, path, pages)
+                done = [path]
+        except (OSError, RuntimeError) as e:
+            error = e
+        finally:
+            pdf.close()
+            QApplication.restoreOverrideCursor()
+        if error is not None:
+            QMessageBox.warning(self, core.APP, tr('No se pudo exportar: el archivo está abierto en otro programa o no tienes permiso.') + f"\n\n{error}")
+            return None
+        self.s.put("carpeta", str(Path(path).parent))
+        return done
 
     # ---------- comentarios ----------
     def open_comments(self):

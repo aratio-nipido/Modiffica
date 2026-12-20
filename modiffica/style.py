@@ -222,6 +222,10 @@ QSlider::groove:horizontal { height: 4px; background: %(line)s; border-radius: 2
 QSlider::handle:horizontal { background: %(accent)s; width: 14px; margin: -5px 0; border-radius: 7px; }
 QSlider::sub-page:horizontal { background: %(accent)s; border-radius: 2px; }
 QCheckBox { background: transparent; spacing: 8px; }
+QRadioButton { background: transparent; spacing: 8px; }
+QRadioButton::indicator { width: 14px; height: 14px; border: 1px solid %(dim)s; border-radius: 8px; background: %(field)s; }
+QRadioButton::indicator:checked { border: 4px solid %(accent)s; width: 8px; height: 8px; background: %(onaccent)s; }
+QRadioButton::indicator:focus { border-color: %(accent)s; }
 QToolTip { background: %(panel)s; color: %(text)s; border: 1px solid %(line)s; }
 #bar { background: %(panel)s; border-bottom: 1px solid %(line)s; }
 #props { background: %(bg)s; border-bottom: 1px solid %(line)s; }
