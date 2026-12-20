@@ -78,6 +78,8 @@ def tools():
              kw('comentario nota resaltar subrayar tachar dibujar flecha rectangulo circulo revisar'), lambda w: w.open_comments()),
         Tool("exportar", "exportar", "#2EC4B6", tr('Exportar un PDF'), tr('A Word, a texto o cada página como imagen PNG o JPG.'),
              kw('convertir word docx imagen png jpg jpeg texto txt guardar como'), lambda w: w.export()),
+        Tool("sello", "sello", "#E2557A", tr('Agregar un sello'), tr('«Aprobado», «Pagado», la fecha… o tu propio sello.'),
+             kw('sello estampar aprobado pagado recibido confidencial borrador fecha empresa'), lambda w: w.stamp()),
         Tool("crear", "crear", "#F0A53A", tr('Crear un PDF'), tr('A partir de imágenes o en blanco.'),
              kw('nuevo imagen foto escanear blanco'), lambda w: w.create_menu(), needs_doc=False),
         Tool("combinar", "combinar", "#4C8DFF", tr('Combinar archivos'), tr('Junta varios PDF en uno solo.'),
