@@ -327,6 +327,60 @@ text = w.doc.build()[0].get_text()
 check("• Segundo" in text and "2. Dos" in text, "las líneas nuevas de la lista se guardan")
 w.hide()
 
+# Barra de bienvenida y «Todas las herramientas»
+w.show()
+w.activateWindow()
+w.show_home()
+from modiffica import core  # noqa: E402
+check(w.s["bienvenida"] and not w.welcome.isHidden() and core.APP in w.welcome.hello.text() and core.BRAND in w.welcome.hello.text(),
+      "la barra de bienvenida sale en el inicio")
+w.show_doc()
+check(w.welcome.isHidden(), "con el PDF a la vista no sale la barra de bienvenida")
+w.show_home()
+w.welcome.close.click()
+check(w.welcome.isHidden() and not w.s["bienvenida"], "la ✕ oculta la barra de bienvenida y se recuerda")
+from modiffica import herramientas as H, preferencias  # noqa: E402
+pd = preferencias.PrefsDialog(w)
+pd.welcome.setChecked(True)
+pd.close()
+check(w.s["bienvenida"] and not w.welcome.isHidden(), "se puede volver a mostrar desde Preferencias")
+QTest.keyClicks(w.welcome.search, "p")
+tp = w.tools_page
+app.processEvents()
+check(QApplication.focusWidget() is tp.search, "y se sigue escribiendo en el buscador de herramientas", QApplication.focusWidget())
+QTest.keyClicks(tp.search, "ag")
+shown = [t.tool.key for t in tp.tiles if not t.isHidden()]
+check(w.stack.currentIndex() == 2 and tp.search.text() == "pag" and "organizar" in shown and "combinar" not in shown and w.welcome.isHidden(),
+      "escribir en el buscador de la barra abre «Todas las herramientas» ya filtrada", shown)
+tp.search.setText("xyzzy")
+check(not any(not t.isHidden() for t in tp.tiles) and tp.none.isVisible() is not None and "xyzzy" in tp.none.text(),
+      "si ninguna herramienta coincide, se dice")
+tp.search.setText("FUSIONAR")
+check([t.tool.key for t in tp.tiles if not t.isHidden()] == ["combinar"], "se busca sin mayúsculas ni tildes y por palabras parecidas")
+tp.search.clear()
+check(all(not t.isHidden() for t in tp.tiles) and len(tp.tiles) == len(H.tools()), "sin buscar se ven todas")
+check(all(t.go.text() == H.tr("Usar en este PDF" if t.tool.needs_doc else "Abrir") for t in tp.tiles), "con un PDF abierto, las herramientas se usan en él")
+w.hide_tools()
+check(w.stack.currentIndex() == 0, "«Cerrar» vuelve a donde estabas")
+w.show_doc()
+w.show_tools()
+w.run_tool(next(t for t in H.tools() if t.key == "organizar"))
+check(w.stack.currentIndex() == 1 and w.thumbs.isVisible() is not None and w.b_tab.isChecked() and not w.b_tools.isChecked(),
+      "usar una herramienta en el PDF abierto")
+w.run_tool(next(t for t in H.tools() if t.key == "editar"))
+check(w.canvas.tool == "cambiar" and w.s["panel"], "«Editar un PDF» abre el panel Editar")
+w.set_tool("cursor")
+import ast  # noqa: E402
+from modiffica import ingles  # noqa: E402
+sin = []
+for f_ in sorted((Path(__file__).resolve().parent.parent / "modiffica").glob("*.py")):
+    for n_ in ast.walk(ast.parse(f_.read_text("utf-8"))):
+        if (isinstance(n_, ast.Call) and getattr(n_.func, "id", None) in ("tr", "trf", "kw") and n_.args
+                and isinstance(n_.args[0], ast.Constant) and n_.args[0].value not in ingles.TEXTOS):
+            sin.append(f"{f_.name}: {n_.args[0].value}")
+check(not sin, "todos los textos tienen su traducción al inglés", "\n     ".join(sin))
+w.hide()
+
 # Preferencias
 from modiffica import core, preferencias, ingles  # noqa: E402
 check(core.clean({"tema": "rosa", "zoom": "33", "letra": "grande", "al_abrir": "ultimo", "copia": "si"}) == {"letra": "grande", "al_abrir": "ultimo"},

@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QColorDialog, QC
                                QHBoxLayout, QInputDialog, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
                                QMenu, QMessageBox, QSpinBox, QStackedWidget, QStyle, QStyledItemDelegate, QToolButton,
                                QVBoxLayout, QWidget)
-from . import core, documento as D, encabezado, idioma, inicio, marca, panel, style
+from . import core, documento as D, encabezado, herramientas, idioma, inicio, marca, panel, style
 from .idioma import tr, trf
 from .lienzo import Canvas
 from .piezas import label
@@ -161,12 +161,17 @@ class Window(QMainWindow):
         cv.setContentsMargins(0, 0, 0, 0)
         cv.setSpacing(0)
         cv.addWidget(inicio.build_top(self))
+        self.welcome = herramientas.WelcomeBar(self)
+        cv.addWidget(self.welcome)
         self.stack = QStackedWidget()
         cv.addWidget(self.stack, 1)
         self.setCentralWidget(central)
         self.home = inicio.Home(self)
         self.stack.addWidget(self.home)
         self.stack.addWidget(self.build_editor())
+        self.tools_page = herramientas.ToolsPage(self)
+        self.stack.addWidget(self.tools_page)
+        self.before_tools = 0
         self.apply_style()
         self.show_home()
         self.update_title()
@@ -358,7 +363,9 @@ class Window(QMainWindow):
             b.setIcon(style.icon(name, self.colors["text"]))
         self.canvas.set_colors(self.colors)
         self.update_swatch()
+        self.welcome.recolor(self.colors)
         self.home.refresh()
+        self.tools_page.refresh()
 
     def update_swatch(self):
         self.p_color.setStyleSheet(f"background: {self.current_style()['color']};")
@@ -877,17 +884,61 @@ class Window(QMainWindow):
     def show_home(self):
         self.canvas.finish_edit()
         self.home.refresh()
-        self.stack.setCurrentIndex(0)
-        self.b_home.setChecked(True)
-        self.b_tab.setChecked(False)
+        self.show_page(0)
         self.statusBar().clearMessage()
 
     def show_doc(self):
         if not self.doc:
             return self.show_home()
-        self.stack.setCurrentIndex(1)
-        self.b_home.setChecked(False)
-        self.b_tab.setChecked(True)
+        self.show_page(1)
+
+    def show_page(self, i):
+        """0 inicio, 1 el PDF, 2 «Todas las herramientas». La barra de bienvenida solo sale en el inicio."""
+        self.stack.setCurrentIndex(i)
+        self.b_home.setChecked(i == 0)
+        self.b_tab.setChecked(i == 1)
+        self.b_tools.setChecked(i == 2)
+        self.welcome.setVisible(i == 0 and self.s["bienvenida"])
+
+    def show_welcome(self, on):
+        self.s.put("bienvenida", on)
+        self.welcome.setVisible(on and self.stack.currentIndex() == 0)
+        if not on:
+            self.toast(tr('Barra de bienvenida oculta. Puedes volver a mostrarla en Preferencias → General.'))
+
+    # ---------- «Todas las herramientas» ----------
+    def show_tools(self, text=""):
+        self.canvas.finish_edit()
+        if self.stack.currentIndex() != 2:
+            self.before_tools = self.stack.currentIndex()
+        self.tools_page.refresh()
+        self.tools_page.search.setText(text)
+        self.show_page(2)
+        self.tools_page.search.setFocus()
+        self.tools_page.search.end(False)
+
+    def hide_tools(self):
+        self.show_doc() if self.before_tools == 1 and self.doc else self.show_home()
+
+    def run_tool(self, tool):
+        """Usa una herramienta. Si necesita un PDF y no hay ninguno abierto, primero se elige uno."""
+        if tool.needs_doc:
+            if not self.doc:
+                self.open_dialog()
+                if not self.doc:
+                    return
+            self.show_doc()
+        else:
+            self.hide_tools()
+        tool.run(self)
+
+    def create_menu(self):
+        """«Crear un PDF»: a partir de imágenes o en blanco."""
+        from PySide6.QtGui import QCursor
+        m = QMenu(self)
+        m.addAction(tr('PDF a partir de imágenes…'), self.create_from_images)
+        m.addAction(tr('PDF en blanco'), self.create_blank)
+        m.exec(QCursor.pos())
 
     def close_doc(self):
         if self.doc and self.can_leave():
