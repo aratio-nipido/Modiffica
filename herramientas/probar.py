@@ -914,4 +914,15 @@ app.processEvents()
 check(w.doc is not None and w.doc.path == str(out), "y el PDF se abre en la ventana que ya estaba abierta")
 w.unica.cerrar()
 check(not segundo(), "al reiniciar tras actualizar, la versión nueva sí abre su ventana")
+# Deshacer: las copias del PDF van a un archivo temporal, no a la memoria, y se borran cuando ya no hacen falta
+sdoc = D.Document(src.tobytes())
+sk = sdoc.pages[0]["key"]
+sdoc.mark(sk, [[72, 90, 200, 104]], "resaltar")
+snap = sdoc.undo_stack[-1]["src"]
+snap_path = snap.path
+check(snap.data is None and os.path.isfile(snap_path), "deshacer guarda la copia del PDF en un archivo temporal")
+del snap
+check(sdoc.undo() and not sdoc.marks(sk), "deshacer un resaltado")
+check(not os.path.exists(snap_path), "la copia ya usada se borra")
+check(sdoc.redo() and len(sdoc.marks(sk)) == 1, "rehacer un resaltado")
 print("Todo bien.")
