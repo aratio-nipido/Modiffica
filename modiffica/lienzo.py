@@ -1,9 +1,9 @@
 """La zona central: las páginas una debajo de otra, y todo lo que se hace sobre ellas con el ratón."""
 import pymupdf
 from PySide6.QtCore import QPointF, QRectF, QSizeF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QKeySequence, QPainter, QPen, QTextOption
-from PySide6.QtWidgets import (QApplication, QStyle, QGraphicsItem, QGraphicsObject, QGraphicsRectItem, QGraphicsScene, QGraphicsView,
-                               QInputDialog, QMenu, QPlainTextEdit, QToolTip)
+from PySide6.QtGui import QColor, QImage, QKeySequence, QPainter, QPen, QPixmap, QTextOption
+from PySide6.QtWidgets import (QApplication, QStyle, QGraphicsItem, QGraphicsObject, QGraphicsPixmapItem, QGraphicsRectItem, QGraphicsScene,
+                               QGraphicsView, QInputDialog, QLineEdit, QMenu, QPlainTextEdit, QToolTip)
 from . import documento as D, seleccion as S
 from .idioma import tr
 
@@ -193,6 +193,8 @@ class Canvas(QGraphicsView):
         self.words_cache, self.marks_cache, self.images_cache = {}, {}, {}
         self.replace_next = False         # «Reemplazar imagen» sin imagen elegida: la próxima que se saque se reemplaza
         self.tsel, self.selecting, self.text_menu = None, False, None   # texto del PDF elegido con el ratón
+        self.placing, self.ghost = None, None     # herramienta «colocar»: imagen que se pone donde se hace clic (firma, marca…)
+        self.field_boxes, self.field_edit, self.fields_cache = [], None, {}
         self.setObjectName("desk")
         self.setScene(QGraphicsScene(self))
         self.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
@@ -241,8 +243,10 @@ class Canvas(QGraphicsView):
         self.finish_edit(commit=False)
         self.clear_text_selection()
         sc = self.scene()
+        self.finish_field(False)
         sc.clear()
         self.items, self.highlight, self.hover_line = {}, None, None
+        self.ghost, self.field_boxes = None, []
         if not self.doc:
             return
         sizes = [(e["key"], *self.doc.size(e["key"])) for e in self.doc.pages]
@@ -300,8 +304,10 @@ class Canvas(QGraphicsView):
             self.clear_caches()
             self.clear_text_selection()
             self.timer.start()
+        self.show_fields(self.tool == "campos")
 
     def clear_caches(self):
+        self.fields_cache.clear()
         self.lines_cache.clear()
         self.words_cache.clear()
         self.marks_cache.clear()
@@ -547,6 +553,20 @@ class Canvas(QGraphicsView):
             return
         sp = self.mapToScene(e.position().toPoint())
         under = self.itemAt(e.position().toPoint())
+        if self.tool == "colocar":
+            self.move_ghost(sp)
+            return
+        if self.tool == "fecha":
+            self.viewport().setCursor(Qt.IBeamCursor if self.page_at(sp) else Qt.ArrowCursor)
+            return
+        if self.tool == "campos":
+            page = self.page_at(sp)
+            f = self.field_at(page, sp) if page else None
+            self.viewport().setCursor(Qt.ArrowCursor if not f or f["readonly"] else
+                                      Qt.IBeamCursor if f["kind"] == "texto" else Qt.PointingHandCursor)
+            if f and f["name"]:
+                QToolTip.showText(e.globalPosition().toPoint(), f["name"], self.viewport())
+            return
         if self.tool == "cursor" and not isinstance(under, ObjItem):
             page = self.page_at(sp)
             on_word = page is not None and self.word_index(page, sp) is not None
@@ -592,6 +612,18 @@ class Canvas(QGraphicsView):
                 return self.edit_item(under)
             return super().mousePressEvent(e)
         page = self.page_at(sp)
+        if self.tool == "colocar":
+            if page:
+                self.place_here(page, sp)
+            return
+        if self.tool == "fecha":
+            if page:
+                self.date_here(page, sp)
+            return
+        if self.tool == "campos":
+            if page:
+                self.click_field(page, sp)
+            return
         if self.tool == "cursor" and page:
             i = self.word_index(page, sp)
             if i is not None:                      # empieza a elegir texto del PDF
@@ -655,6 +687,7 @@ class Canvas(QGraphicsView):
         if e.key() in (Qt.Key_Delete, Qt.Key_Backspace) and self.delete_selected():
             return
         if e.key() == Qt.Key_Escape:
+            self.stop_placing()
             self.clear_text_selection()
             self.scene().clearSelection()
             self.tool_done.emit()
@@ -896,6 +929,163 @@ class Canvas(QGraphicsView):
         if it:
             self.edit_item(it, fresh=True)
 
+    # ---------- colocar firmas, marcas y sellos ----------
+    def start_placing(self, data, w, h, hint=""):
+        """Lo siguiente que se haga clic en una página pone ahí esta imagen (w × h puntos, derecha como se ve la página)."""
+        self.finish_edit()
+        self.clear_text_selection()
+        self.placing = dict(data=data, w=w, h=h)
+        img = QImage.fromData(data)
+        if self.ghost is None or self.ghost.scene() is None:
+            self.ghost = QGraphicsPixmapItem()
+            self.ghost.setZValue(5)
+            self.ghost.setOpacity(.55)
+            self.ghost.setTransformationMode(Qt.SmoothTransformation)
+            self.scene().addItem(self.ghost)
+        pix = QPixmap.fromImage(img)
+        self.ghost.setPixmap(pix)
+        self.ghost.setScale(w / max(1, pix.width()))
+        self.ghost.hide()
+        self.viewport().setCursor(Qt.CrossCursor)
+        if hint:
+            self.say.emit(hint)
+
+    def move_ghost(self, sp):
+        if not self.placing or self.ghost is None:
+            return
+        page = self.page_at(sp)
+        self.ghost.setVisible(page is not None)
+        self.ghost.setPos(sp.x() - self.placing["w"] / 2, sp.y() - self.placing["h"] / 2)
+        self.viewport().setCursor(Qt.CrossCursor if page else Qt.ForbiddenCursor)
+
+    def stop_placing(self):
+        self.placing = None
+        if self.ghost is not None and self.ghost.scene() is not None:
+            self.ghost.hide()
+
+    def place_here(self, page, sp):
+        p = self.placing
+        if not p:
+            return
+        local = page.mapFromScene(sp)
+        o = self.win.add_image_at(page.key, p["data"], p["w"], p["h"], (local.x(), local.y()))
+        self.stop_placing()
+        self.tool_done.emit()
+        if o:
+            self.select(o["id"])
+
+    def date_here(self, page, sp):
+        """Pone la fecha de hoy donde se ha hecho clic, con el estilo del texto nuevo."""
+        from .relleno import today
+        local = page.mapFromScene(sp)
+        st = self.style_defaults()
+        x, y = local.x(), local.y() - st["size"] * .6
+        w = st["size"] * 6
+        pg = self.doc.page(page.key)
+        u = to_f(QRectF(x, y, w, st["size"] * 1.3)) * pg.derotation_matrix
+        o = dict(kind="texto", text=today(), rot=self.doc.entry(page.key)["rot"], rect=[u.x0, u.y0, u.x1, u.y1], **st)
+        D.fit_text(o)
+        o = self.doc.add(page.key, o)
+        self.tool_done.emit()
+        self.select(o["id"])
+
+    # ---------- campos de formulario ----------
+    def page_fields(self, page):
+        key = (page.key, self.doc.version, self.doc.entry(page.key)["rot"])
+        if key not in self.fields_cache:
+            self.fields_cache[key] = self.doc.fields(page.key)
+        return self.fields_cache[key]
+
+    def field_at(self, page, sp):
+        u = self.unrotated(page, sp)
+        return next((f for f in self.page_fields(page) if pymupdf.Rect(f["rect"]).contains(u)), None)
+
+    def show_fields(self, on):
+        """Con «Rellenar campos», un recuadro de color marca cada campo del formulario."""
+        for b in self.field_boxes:
+            if b.scene() is not None:
+                self.scene().removeItem(b)
+        self.field_boxes = []
+        if not on or not self.doc:
+            return
+        c = QColor(self.accent)
+        for page in self.items.values():
+            pg = self.doc.page(page.key)
+            for f in self.page_fields(page):
+                box = QGraphicsRectItem(to_q(pymupdf.Rect(f["rect"]) * pg.rotation_matrix), page)
+                pen = QPen(c, 0)
+                pen.setCosmetic(True)
+                box.setPen(pen)
+                fill = QColor(c)
+                fill.setAlpha(18 if f["readonly"] else 40)
+                box.setBrush(fill)
+                box.setZValue(1)
+                self.field_boxes.append(box)
+
+    def click_field(self, page, sp):
+        f = self.field_at(page, sp)
+        if not f:
+            self.say.emit(tr('Haz clic en un campo del formulario (los recuadros de color) para rellenarlo.'))
+            return
+        if f["readonly"]:
+            self.say.emit(tr('Ese campo no se puede cambiar: el PDF lo tiene bloqueado.'))
+            return
+        if f["kind"] in ("casilla", "opcion"):
+            self.doc.set_field(page.key, f["xref"], not f["value"] if f["kind"] == "casilla" else True)
+            return
+        if f["kind"] == "lista":
+            m = QMenu(self)
+            for opt in f["options"]:
+                a = m.addAction(opt, lambda opt=opt: self.doc.set_field(page.key, f["xref"], opt))
+                a.setCheckable(True)
+                a.setChecked(opt == f["value"])
+            m.exec(self.viewport().mapToGlobal(self.mapFromScene(sp)))
+            return
+        self.edit_field(page, f)
+
+    def edit_field(self, page, f):
+        """Caja para escribir encima del campo de texto. Intro o hacer clic fuera lo guarda; Esc lo deja como estaba."""
+        self.finish_field()
+        pg = self.doc.page(page.key)
+        r = to_q(pymupdf.Rect(f["rect"]) * pg.rotation_matrix)
+        tl = self.mapFromScene(page.mapToScene(r.topLeft()))
+        br = self.mapFromScene(page.mapToScene(r.bottomRight()))
+        ed = (QPlainTextEdit if f["multiline"] else QLineEdit)(self.viewport())
+        ed.setObjectName("editor")
+        ed.setPlainText(f["value"]) if f["multiline"] else ed.setText(f["value"])
+        ed.setGeometry(QRectF(tl, br).toRect().adjusted(-1, -1, 1, 1))
+        ed.setStyleSheet(f"font-size: {max(9, round(min(12, r.height() * .62) * self.scale_px()))}px; padding: 0 3px;")
+        self.field_edit = dict(editor=ed, key=page.key, f=f)
+        if isinstance(ed, QLineEdit):
+            ed.returnPressed.connect(lambda: QTimer.singleShot(0, self.finish_field))
+            ed.editingFinished.connect(lambda: QTimer.singleShot(0, self.finish_field))
+        ed.installEventFilter(self)
+        ed.show()
+        ed.setFocus()
+
+    def eventFilter(self, obj, e):
+        fe = self.field_edit
+        if fe and obj is fe["editor"]:
+            from PySide6.QtCore import QEvent
+            if e.type() == QEvent.KeyPress and e.key() == Qt.Key_Escape:
+                QTimer.singleShot(0, lambda: self.finish_field(False))
+                return True
+            if e.type() == QEvent.FocusOut and isinstance(obj, QPlainTextEdit):
+                QTimer.singleShot(0, self.finish_field)
+        return super().eventFilter(obj, e)
+
+    def finish_field(self, commit=True):
+        fe, self.field_edit = self.field_edit, None
+        if not fe:
+            return
+        ed = fe["editor"]
+        text = ed.toPlainText() if isinstance(ed, QPlainTextEdit) else ed.text()
+        ed.removeEventFilter(self)
+        ed.hide()
+        ed.deleteLater()
+        if commit and self.doc and text != fe["f"]["value"]:
+            self.doc.set_field(fe["key"], fe["f"]["xref"], text)
+
     # ---------- textos ----------
     def style_defaults(self):
         s = self.win.s
@@ -958,6 +1148,7 @@ class Canvas(QGraphicsView):
         ed.grow()
 
     def finish_edit(self, commit=True):
+        self.finish_field(commit)
         ed_info, self.editing = self.editing, None
         if not ed_info:
             return

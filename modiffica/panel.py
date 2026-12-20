@@ -1,6 +1,7 @@
-"""Panel «Editar» a la derecha del PDF, al estilo de Acrobat, y la barrita vertical que lo muestra u oculta."""
+"""Panel de la derecha del PDF, al estilo de Acrobat: «Editar», «Rellenar y firmar»… y la barrita vertical
+con un botón para cada uno (pulsar el del panel abierto lo oculta)."""
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QHBoxLayout, QToolButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QMenu, QStackedWidget, QToolButton, QVBoxLayout, QWidget
 from .idioma import tr
 from .piezas import label
 
@@ -11,17 +12,17 @@ def section(text):
     return label(text.upper(), "panelhead")
 
 
-def build_panel(win):
-    """Devuelve (panel, barrita). Los botones de herramientas quedan en win.panel_tools para marcarlos con set_tool."""
-    panel = QWidget()
-    panel.setObjectName("editpanel")
-    panel.setAttribute(Qt.WA_StyledBackground)
-    panel.setFixedWidth(PANEL_W)
-    v = QVBoxLayout(panel)
+MODES = ("editar", "rellenar")
+
+
+def page(win, title):
+    """Una página del panel con su título y la ✕. Devuelve (página, layout, item) — item(...) añade un botón."""
+    w = QWidget()
+    v = QVBoxLayout(w)
     v.setContentsMargins(16, 14, 12, 14)
     v.setSpacing(4)
     close = win.tool_button("cerrar", tr('Ocultar el panel'), lambda: win.show_panel(False))
-    v.addLayout(_row(label(tr('Editar'), "h2"), None, close))
+    v.addLayout(_row(label(title, "h2"), None, close))
     v.addSpacing(10)
 
     def item(icon, text, slot, check=False, key=None, tip=None):
@@ -29,6 +30,21 @@ def build_panel(win):
         b.setObjectName("panelbtn")
         v.addWidget(b, 0, Qt.AlignLeft)
         return b
+    return w, v, item
+
+
+def build_panel(win):
+    """Devuelve (panel, barrita). Los botones de herramientas quedan en win.panel_tools y win.fill_tools para marcarlos con set_tool."""
+    panel = QWidget()
+    panel.setObjectName("editpanel")
+    panel.setAttribute(Qt.WA_StyledBackground)
+    panel.setFixedWidth(PANEL_W)
+    pv = QVBoxLayout(panel)
+    pv.setContentsMargins(0, 0, 0, 0)
+    win.panel_stack = QStackedWidget()
+    pv.addWidget(win.panel_stack)
+    w, v, item = page(win, tr('Editar'))
+    win.panel_stack.addWidget(w)
 
     v.addWidget(section(tr('Modificar página')))
     pages = QHBoxLayout()
@@ -61,6 +77,7 @@ def build_panel(win):
     item("combinar", tr('Combinar archivos'), win.combine)
     item("imprimir", tr('Imprimir'), win.print_doc, key="Ctrl+P")
     v.addStretch()
+    win.panel_stack.addWidget(fill_page(win))
 
     rail = QWidget()
     rail.setObjectName("rail")
@@ -68,14 +85,56 @@ def build_panel(win):
     rv = QVBoxLayout(rail)
     rv.setContentsMargins(5, 10, 5, 10)
     rv.setSpacing(6)
-    win.b_panel = win.tool_button("cambiar", tr('Editar'), lambda: win.show_panel(not win.panel.isVisible()), check=True)
-    win.b_panel.setObjectName("railbtn")
-    rv.addWidget(win.b_panel)
+    win.rail = {}
+    for mode, icon, tip in (("editar", "cambiar", tr('Editar')), ("rellenar", "firma", tr('Rellenar y firmar'))):
+        b = win.tool_button(icon, tip, lambda m=mode: win.toggle_panel(m), check=True)
+        b.setObjectName("railbtn")
+        rv.addWidget(b)
+        win.rail[mode] = b
+    win.b_panel = win.rail["editar"]
     tools = win.tool_button("herramientas", tr('Todas las herramientas'), lambda: win.show_tools())
     tools.setObjectName("railbtn")
     rv.addWidget(tools)
     rv.addStretch()
     return panel, rail
+
+
+def fill_page(win):
+    """«Rellenar y firmar»: campos del formulario, texto, marcas, fecha, firma e iniciales."""
+    w, v, item = page(win, tr('Rellenar y firmar'))
+    v.addWidget(section(tr('Rellenar')))
+    win.fill_tools = {
+        "campos": item("campos", tr('Rellenar formulario'), win.fill_fields, True,
+                       tip=tr('Haz clic en los recuadros del formulario para escribir, marcar o elegir')),
+        "texto": item("texto", tr('Escribir texto'), lambda: win.set_tool("texto"), True, "T", tr('Añadir texto: haz clic donde quieras escribir')),
+        "fecha": item("fecha", tr('Fecha de hoy'), lambda: win.set_tool("fecha"), True, tip=tr('Haz clic donde quieras poner la fecha de hoy')),
+    }
+    marks = QHBoxLayout()
+    marks.setSpacing(2)
+    win.pn_marks = [win.tool_button("si", tr('Marca de sí (✓): haz clic donde ponerla'), lambda: win.put_mark("si")),
+                    win.tool_button("no", tr('Marca de no (✗): haz clic donde ponerla'), lambda: win.put_mark("no")),
+                    win.tool_button("punto", tr('Punto (●): haz clic donde ponerlo'), lambda: win.put_mark("punto"))]
+    for b in win.pn_marks:
+        b.setObjectName("panelicon")
+        marks.addWidget(b)
+    marks.addStretch()
+    v.addLayout(marks)
+    v.addSpacing(12)
+    v.addWidget(section(tr('Firmar')))
+    win.pn_sign = item("firma", tr('Añadir firma'), lambda: win.sign("firma"), tip=tr('Pon tu firma: la primera vez la creas'))
+    win.pn_initials = item("iniciales", tr('Añadir iniciales'), lambda: win.sign("iniciales"), tip=tr('Pon tus iniciales: la primera vez las creas'))
+    mine = item("ajustes", tr('Mis firmas'), lambda: None)
+    m = QMenu(mine)
+    m.addAction(tr('Crear otra firma…'), lambda: win.sign("firma", new=True))
+    m.addAction(tr('Crear otras iniciales…'), lambda: win.sign("iniciales", new=True))
+    m.addSeparator()
+    m.addAction(tr('Borrar la firma y las iniciales guardadas'), win.forget_signatures)
+    mine.setMenu(m)
+    mine.setPopupMode(QToolButton.InstantPopup)
+    v.addSpacing(6)
+    v.addWidget(label(tr('La firma se pone como una imagen. No es un certificado digital.'), "dim", True))
+    v.addStretch()
+    return w
 
 
 def _row(*items):

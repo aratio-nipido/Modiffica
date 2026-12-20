@@ -73,6 +73,12 @@ ICONS = {
     "buscar": '<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/>',
     "herramientas": '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/>'
                     '<rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>',
+    "firma": '<path d="m15 4 5 5-9 9H6v-5z"/><path d="M3 21c2-2 3.5-2 4.5-.8s2.3 1.2 3.5 0 2.6-1.2 3.4 0 2 .8 3.6-.4"/>',
+    "iniciales": '<path d="M4 18 7.5 6 11 18M5.2 14h4.6"/><path d="M14 6v12h3.5a3 3 0 0 0 0-6H14h3a3 3 0 0 0 0-6z"/>',
+    "fecha": '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/><path d="M8 14h3v3H8z"/>',
+    "campos": '<rect x="3" y="5" width="18" height="5" rx="1"/><rect x="3" y="14" width="5" height="5" rx="1"/><path d="m4.5 16.5 1 1 2-2.5M11 16.5h9"/>',
+    "si": '<path d="m5 12.5 4.5 4.5L19 7"/>', "no": '<path d="m6 6 12 12M18 6 6 18"/>',
+    "punto": '<circle cx="12" cy="12" r="2.6" stroke-width="5.2"/>',
     "goma": '<path d="M8 20 3.5 15.5a1.5 1.5 0 0 1 0-2.1L13 4l7 7-9 9z"/><path d="M8 20h12M8.5 8.5l7 7"/>',
 }
 # Marca propia de la familia TallerAdam (mismo fondo que Atrapa): la hoja modificada delante de la original,
@@ -260,6 +266,7 @@ QToolTip { background: %(panel)s; color: %(text)s; border: 1px solid %(line)s; }
 #sidehead { font-weight: 700; padding: 4px 12px; }
 #sidelink { background: transparent; border: 1px solid transparent; text-align: left; padding: 8px 12px; border-radius: 8px; color: %(accent)s; }
 #sidelink:hover { background: %(hover)s; } #sidelink:focus { border-color: %(accent)s; }
+#pad { background: #FFFFFF; color: #586568; border: 1px solid %(line)s; border-radius: 8px; }
 #welcomebar { background: %(panel)s; border-bottom: 1px solid %(line)s; }
 #hello { font-size: 15px; }
 #barsearch, #toolsearch { padding-left: 4px; }

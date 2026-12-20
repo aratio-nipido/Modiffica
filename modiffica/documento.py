@@ -492,6 +492,53 @@ class Document(QObject):
         self.changed.emit("contenido")
         return n
 
+    # ---------- formularios ----------
+    def fields(self, key):
+        """Campos de formulario de la página: dict(xref, rect, kind, name, value, options, multiline, readonly).
+        kind: "texto", "casilla", "opcion" (botón de radio), "lista" (desplegable o lista)."""
+        kinds = {pymupdf.PDF_WIDGET_TYPE_TEXT: "texto", pymupdf.PDF_WIDGET_TYPE_CHECKBOX: "casilla",
+                 pymupdf.PDF_WIDGET_TYPE_RADIOBUTTON: "opcion", pymupdf.PDF_WIDGET_TYPE_COMBOBOX: "lista",
+                 pymupdf.PDF_WIDGET_TYPE_LISTBOX: "lista"}
+        out = []
+        for wd in self.page(key).widgets() or ():
+            kind = kinds.get(wd.field_type)
+            if not kind or wd.rect.is_empty:
+                continue
+            flags = wd.field_flags or 0
+            on = kind in ("casilla", "opcion") and is_on(wd)
+            out.append(dict(xref=wd.xref, rect=list(wd.rect), kind=kind, name=wd.field_label or wd.field_name or "",
+                            value=on if kind in ("casilla", "opcion") else (wd.field_value or ""),
+                            options=[o if isinstance(o, str) else o[-1] for o in (wd.choice_values or [])],
+                            multiline=bool(flags & pymupdf.PDF_TX_FIELD_IS_MULTILINE), readonly=bool(flags & 1)))
+        return out
+
+    def has_fields(self):
+        return any(self.src[e["src"]].first_widget is not None for e in self.pages)
+
+    def set_field(self, key, xref, value):
+        """Rellena un campo: texto u opción elegida; True/False para casillas y botones de radio. Se deshace con Ctrl+Z."""
+        page = self.page(key)
+        wd = next((w for w in page.widgets() or () if w.xref == xref), None)
+        if wd is None:
+            return False
+        self.begin(heavy=True)
+        if wd.field_type == pymupdf.PDF_WIDGET_TYPE_RADIOBUTTON:
+            # Solo uno del grupo queda marcado: los demás con el mismo nombre se apagan.
+            for other in page.widgets(types=[pymupdf.PDF_WIDGET_TYPE_RADIOBUTTON]) or ():
+                if other.field_name == wd.field_name and other.xref != xref and value:
+                    other.field_value = "Off"
+                    other.update()
+            wd = next(w for w in page.widgets() if w.xref == xref)
+            wd.field_value = wd.on_state() if value else "Off"
+        elif wd.field_type == pymupdf.PDF_WIDGET_TYPE_CHECKBOX:
+            wd.field_value = bool(value)
+        else:
+            wd.field_value = value
+        wd.update()
+        self.version += 1
+        self.changed.emit("contenido")
+        return True
+
     # ---------- encabezado y pie de página ----------
     def add_header_footer(self, hf):
         """Escribe el encabezado y el pie en las páginas first..last (contadas como se ven ahora). Se deshace con Ctrl+Z.
@@ -593,6 +640,16 @@ class Document(QObject):
             raise
         self.path, self.dirty = path, False
         self.changed.emit("estado")
+
+
+def is_on(wd):
+    """¿Está marcada esta casilla o botón de radio?"""
+    v = wd.field_value
+    if v is True:
+        return True
+    if v in (False, None, "", "Off"):
+        return False
+    return str(v) == str(wd.on_state())
 
 
 # ---------- viñetas ----------
