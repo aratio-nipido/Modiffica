@@ -93,4 +93,15 @@ check(w.doc is not None and w.doc.dirty and w.doc.path is None and w.b_tab.text(
 w.show_home()
 check(w.stack.currentIndex() == 0 and w.doc is not None, "ir al inicio sin cerrar el PDF")
 w.b_menu.menu().aboutToShow.emit()
+
+# Panel Editar
+w.show_doc()
+w.set_tool("texto")
+check(w.panel_tools["texto"].isChecked() and w.tools["texto"].isChecked() and not w.panel_tools["cambiar"].isChecked(),
+      "el panel Editar marca la herramienta elegida")
+w.set_tool("cursor")
+w.show_panel(False)
+check(not w.s["panel"] and not w.b_panel.isChecked(), "ocultar el panel Editar")
+w.show_panel(True)
+check(w.s["panel"] and w.pn_image.isEnabled(), "mostrar el panel Editar")
 print("Todo bien.")

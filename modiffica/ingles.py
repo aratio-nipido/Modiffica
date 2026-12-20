@@ -94,4 +94,10 @@ TEXTOS = {
     "«{0}» tiene contraseña. Ábrelo, guárdalo sin contraseña y vuelve a combinar.":
         "\"{0}\" has a password. Open it, save it without the password and combine again.",
     "No se pudieron combinar: alguno de los archivos no es un PDF o está dañado.": "Could not combine them: one of the files is not a PDF or is damaged.",
+    # Panel Editar
+    "Ocultar el panel": "Hide the panel", "Editar": "Edit", "Modificar página": "Modify page", "Agregar contenido": "Add content",
+    "Otras opciones": "Other options", "Texto": "Text",
+    "Muestra las miniaturas: arrástralas para cambiar el orden": "Shows the thumbnails: drag them to change the order",
+    "Arrastra las miniaturas para cambiar el orden. Clic derecho para girar o borrar; Ctrl o Mayús para elegir varias.":
+        "Drag the thumbnails to change the order. Right-click to rotate or delete; Ctrl or Shift to pick several.",
 }

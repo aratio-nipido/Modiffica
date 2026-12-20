@@ -16,7 +16,7 @@ DATA.mkdir(parents=True, exist_ok=True)
 
 DEFAULTS = {
     "tema": "oscuro", "accent": "mango", "idioma": "auto", "updates": True, "skip_version": "",
-    "recientes": [], "destacados": [], "carpetas": [], "carpeta": "", "zoom": "ancho",
+    "recientes": [], "destacados": [], "carpetas": [], "carpeta": "", "zoom": "ancho", "panel": True,
     "fuente": "Arial", "tamano": 14, "color": "#000000", "negrita": False, "cursiva": False, "alinear": 0,
 }
 CHOICES = {"tema": ("claro", "oscuro"), "idioma": tuple(k for k, _n in idioma.LANGS), "alinear": (0, 1, 2)}
