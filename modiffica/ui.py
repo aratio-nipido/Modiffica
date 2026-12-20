@@ -971,9 +971,17 @@ def main():
         unica = U.Servidor(app)
     except Exception:                            # si algo falla aquí, mejor abrir otra ventana que no abrir ninguna
         unica = None
+    early = []                                   # si alguien abre Modiffica otra vez durante la animación
+    if unica:
+        def wait(files):
+            early.append(files)
+        unica.pedido.connect(wait)
+    from . import arranque
+    splash = arranque.play()                     # el logo sale antes que la ventana
     w = Window()
     w.unica = unica
     if unica:
+        unica.pedido.disconnect(wait)
         unica.pedido.connect(w.bring_front)
     try:
         from .updater import Updater
@@ -982,17 +990,13 @@ def main():
     except Exception:
         w.updater = None
     w.show()
+    if splash is not None:
+        splash.finish()                      # y se desvanece encima de ella
     try:
-        from .arranque import Splash
-        w.splash = Splash()
-        w.splash.start(w)
-    except Exception:                        # la animación nunca debe impedir que se abra el programa
-        w.splash = None
-    try:
-        from . import arranque, familia
+        from . import familia
         w.uso = familia.contar_uso(w)
         if familia.toca(w.s):                # cuando ya ha terminado la animación del logo
-            QTimer.singleShot(arranque.TOTAL + 400, lambda: familia.mostrar(w))
+            QTimer.singleShot(arranque.TOTAL - arranque.OUT + 400, lambda: familia.mostrar(w))
     except Exception:                        # el aviso tampoco
         pass
     files = [a for a in sys.argv[1:] if a.lower().endswith(".pdf") and os.path.isfile(a)]
@@ -1000,6 +1004,8 @@ def main():
         files = [p for p in w.s["recientes"][:1] if os.path.isfile(p)]
     if files:
         QTimer.singleShot(0, lambda: w.open_path(files[0], asked=True))
+    if early:
+        QTimer.singleShot(0, lambda: w.bring_front(early[-1]))
     if "--actualizado" in sys.argv:
         w.toast(trf('Modiffica actualizado a la versión {0}.', core.VERSION))
     QTimer.singleShot(20000, lambda: [shutil.rmtree(p, ignore_errors=True) for p in (core.ROOT / "modiffica.anterior", core.DATA / "actualizacion")])
