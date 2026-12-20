@@ -15,6 +15,7 @@ API = f"https://api.github.com/repos/{core.REPO}/releases/latest"
 FILES = f"https://github.com/{core.REPO}/releases/download/"
 SMALL, FULL = "Modiffica-actualizacion.zip", "Instalar-Modiffica.exe"
 BOX = core.DATA / "actualizacion"
+PENDING = core.DATA / "pendiente"            # la versión ya descargada que se instala al cerrar o al abrir Modiffica
 ALLOWED = re.compile(r"modiffica/[a-z_]+\.py|LEEME\.txt")
 
 
@@ -72,16 +73,56 @@ def install_small(path, root=core.ROOT):
     return True
 
 
+def pending():
+    """La actualización descargada que espera para instalarse, o None. Comprueba que el archivo sigue entero."""
+    try:
+        info = json.loads((PENDING / "info.json").read_text("utf-8"))
+        data = (PENDING / SMALL).read_bytes()
+    except (OSError, ValueError):
+        return None
+    if not isinstance(info, dict) or hashlib.sha256(data).hexdigest() != info.get("sha") or not number(info.get("version")):
+        return None
+    return info
+
+
+def keep_pending(version, sha, data):
+    shutil.rmtree(PENDING, ignore_errors=True)
+    PENDING.mkdir(parents=True, exist_ok=True)
+    (PENDING / SMALL).write_bytes(data)
+    (PENDING / "info.json").write_text(json.dumps({"version": version, "sha": sha}), "utf-8")
+
+
+def apply_pending(root=core.ROOT):
+    """Instala la actualización ya descargada. Se llama sin ningún documento abierto: al cerrar o al abrir Modiffica.
+    Devuelve True si el código ha cambiado (hay que abrir la versión nueva)."""
+    if not PENDING.exists():
+        return False
+    info, ok = pending(), False
+    try:
+        if info and number(info["version"]) > number(core.VERSION):
+            ok = install_small(PENDING / SMALL, root)
+    except (OSError, ValueError, KeyError, TypeError, SyntaxError, zipfile.BadZipFile):
+        ok = False
+    shutil.rmtree(PENDING, ignore_errors=True)   # instalada o no, no se vuelve a intentar con el mismo archivo
+    return ok
+
+
 class Updater(QObject):
     found = Signal()
     said = Signal(str)
+    ready = Signal()                            # la versión nueva ya está descargada
 
-    def __init__(self, app):
+    def __init__(self, app, wait=4000):
         super().__init__(app)
-        self.app, self.net, self.rep, self.new = app, QNetworkAccessManager(self), None, None
+        self.app, self.net, self.rep, self.new, self.dl = app, QNetworkAccessManager(self), None, None, None
         self.timer = QTimer(self, interval=12 * 3600 * 1000, timeout=lambda: self.check(False))
         self.timer.start()
-        QTimer.singleShot(8000, lambda: self.check(False))
+        QTimer.singleShot(wait, lambda: self.check(False))   # al abrir, cuando ya ha pasado la animación del logo
+
+    def waiting(self):
+        """True si la versión nueva ya está descargada y se instalará al cerrar Modiffica."""
+        info = pending()
+        return bool(self.new and info and info["version"] == self.new["version"])
 
     def ask(self, url, accept):
         rq = QNetworkRequest(QUrl(url))
@@ -116,8 +157,37 @@ class Updater(QObject):
         self.found.emit()
         if manual:
             self.offer()
+        elif self.app.s["updates"] and SMALL in new["files"]:
+            self.prefetch()                     # sin molestar: se descarga ahora y se instala al cerrar
         elif fresh:
             self.app.toast(trf('Modiffica {0} disponible. Pulsa Actualizar, arriba a la derecha.', new['version']))
+
+    def prefetch(self):
+        """Descarga en segundo plano el paquete pequeño de la versión nueva. Si algo falla, no dice nada: lo intenta en la próxima comprobación."""
+        if self.dl or not self.new or SMALL not in self.new["files"]:
+            return
+        if self.waiting():
+            return self.ready.emit()
+        new = self.new
+        self.dl = self.ask(new["files"][SMALL]["url"], b"application/octet-stream")
+        self.dl.finished.connect(lambda: self.fetched(new))
+
+    def fetched(self, new):
+        rep, self.dl = self.dl, None
+        rep.deleteLater()
+        if rep.error() != QNetworkReply.NoError:
+            return
+        data = bytes(rep.readAll())
+        sha = hashlib.sha256(data).hexdigest()
+        if sha != new["files"][SMALL]["sha"]:
+            return
+        try:
+            keep_pending(new["version"], sha, data)
+        except OSError:
+            return shutil.rmtree(PENDING, ignore_errors=True)
+        self.ready.emit()
+        self.said.emit("")
+        self.app.toast(trf('Modiffica {0} ya está descargado: se instalará al cerrar el programa.', new['version']))
 
     def offer(self):
         UpdateDialog(self).exec()
@@ -161,6 +231,9 @@ class UpdateDialog(QDialog):
     def start(self):
         if self.app.doc and self.app.doc.dirty:
             return self.say(tr('Guarda el documento antes de actualizar.'), True)
+        if self.up.waiting() and apply_pending():   # ya descargada en segundo plano: solo falta reiniciar
+            self.accept()
+            return self.app.leave_for(sys.executable, ["-s", str(core.ROOT / "Modiffica.pyw"), "--actualizado"])
         self.fetch(SMALL if SMALL in self.new["files"] else FULL)
 
     def fetch(self, name):

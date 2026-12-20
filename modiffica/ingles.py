@@ -139,11 +139,17 @@ TEXTOS = {
     "Así se verá el texto nuevo": "This is how new text will look",
     "Borrar la lista de recientes": "Clear the recent list",
     "Buscar actualizaciones": "Check for updates",
-    "Buscar actualizaciones automáticamente (al abrir y cada 12 horas)": "Check for updates automatically (on start and every 12 hours)",
+    "Actualizar Modiffica automáticamente": "Update Modiffica automatically",
     "Carpeta para abrir y guardar": "Folder for opening and saving",
     "Color de acento": "Accent color",
     "Como Windows": "Same as Windows",
-    'Cuando hay una versión nueva aparece el botón «Actualizar» arriba a la derecha. Se descarga solo lo necesario y tus ajustes se conservan.': 'When there is a new version, the "Update" button appears at the top right. Only what is needed is downloaded and your settings are kept.',
+    'Cada vez que abres Modiffica (y cada 12 horas) mira si hay una versión nueva. Si la hay, la descarga sin molestarte y la instala al cerrar el programa, nunca con cambios sin guardar. Tus ajustes se conservan.':
+        'Every time you open Modiffica (and every 12 hours) it checks for a new version. If there is one, it downloads it quietly and installs it when you close the program, never with unsaved changes. Your settings are kept.',
+    'Si la versión nueva necesita el instalador completo, te avisa con el botón «Actualizar» arriba a la derecha.':
+        'If the new version needs the full installer, the "Update" button at the top right lets you know.',
+    'La versión {0} ya está descargada: se instalará al cerrar Modiffica. Pulsa «Actualizar ahora» para reiniciar ya.':
+        'Version {0} is already downloaded: it will be installed when you close Modiffica. Click "Update now" to restart right away.',
+    'Modiffica {0} ya está descargado: se instalará al cerrar el programa.': 'Modiffica {0} is downloaded: it will be installed when you close the program.',
     'Cómo empieza el texto que añades con «Añadir texto». También cambia al elegir otro estilo en la barra de texto.': 'How the text you add with "Add text" starts. It also changes when you pick another style in the text bar.',
     "Cómo se ve un PDF al abrirlo.": "How a PDF looks when you open it.",
     "El de los menús, botones y listas de Modiffica (no cambia tus PDF).": "The one in Modiffica's menus, buttons and lists (your PDFs don't change).",
