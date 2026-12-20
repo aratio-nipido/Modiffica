@@ -1,7 +1,7 @@
 ; Instalador de Modiffica (Inno Setup 6). Lo compila GitHub Actions: .github/workflows/compilar.yml
 ; Espera la carpeta ..\build\Modiffica ya preparada (Python + librerías + código).
 #ifndef AppVersion
-  #define AppVersion "1.0"
+  #define AppVersion "1.1"
 #endif
 
 [Setup]
