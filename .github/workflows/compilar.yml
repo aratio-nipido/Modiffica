@@ -111,13 +111,6 @@ jobs:
           if ($info.ProductVersion.Trim() -ne $version) { Write-Error "El instalador dice $($info.ProductVersion.Trim()) y el código $version."; exit 1 }
           "Instalador: $($info.ProductName) $($info.ProductVersion) de $($info.CompanyName)"
 
-      - name: Capturas del instalador (temporal)
-        if: github.event_name != 'release'
-        shell: pwsh
-        run: |
-          herramientas\capturas_instalador.ps1 -Modo claro
-          herramientas\capturas_instalador.ps1 -Modo oscuro
-
       - uses: actions/upload-artifact@v7
         with:
           name: Modiffica-windows
