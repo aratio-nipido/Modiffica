@@ -1,7 +1,13 @@
 MODIFFICA — editor de PDF de TallerAdam
 =======================================
 
-Qué hace (versión 1.0)
+Novedades de la versión 1.1
+- Logo nuevo.
+- Animación corta del logo al arrancar (un clic la quita).
+- Ventana «Más programas de Adam» con los otros programas de TallerAdam.
+  Se puede quitar con «No volver a mostrar» o en Preferencias → Acerca de.
+
+Qué hace (versión 1.1)
 - Abrir y ver cualquier PDF, con miniaturas de las páginas y zoom.
 - Añadir texto donde quieras: letra, tamaño, color, negrita, cursiva y alineación.
 - Cambiar un texto que ya trae el PDF: herramienta «Cambiar texto» y clic encima.
