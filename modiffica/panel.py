@@ -47,9 +47,11 @@ def build_panel(win):
     v.addWidget(section(tr('Agregar contenido')))
     win.panel_tools = {
         "texto": item("texto", tr('Texto'), lambda: win.set_tool("texto"), True, "T", tr('Añadir texto: haz clic donde quieras escribir')),
-        "cambiar": item("cambiar", tr('Cambiar texto'), lambda: win.set_tool("cambiar"), True, "E", tr('Cambiar un texto que ya trae el PDF')),
+        "cambiar": item("cambiar", tr('Cambiar texto'), lambda: win.set_tool("cambiar"), True, "E", tr('Cambiar un texto o una imagen que ya trae el PDF')),
     }
     win.pn_image = item("imagen", tr('Imagen'), win.insert_image, key="I", tip=tr('Insertar una imagen'))
+    win.pn_replace = item("reemplazar", tr('Reemplazar imagen'), win.replace_image,
+                          tip=tr('Pon otra imagen en lugar de una que ya trae el PDF (o de la imagen elegida)'))
     win.pn_header = item("encabezado", tr('Encabezado y pie de página'), win.header_footer,
                          tip=tr('Añade un texto arriba o abajo de cada página, por ejemplo el número de página'))
     win.pn_watermark = item("marca", tr('Marca de agua'), win.watermark,

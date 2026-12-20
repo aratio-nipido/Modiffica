@@ -68,6 +68,8 @@ ICONS = {
     "negrita": '<path d="M7 4h6a4 4 0 0 1 0 8H7z"/><path d="M7 12h7a4 4 0 0 1 0 8H7z"/>',
     "cursiva": '<path d="M10 4h8M6 20h8M14 4l-4 16"/>',
     "copiar": '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
+    "vinetas": '<path d="M10 6h10M10 12h10M10 18h10"/><circle cx="5" cy="6" r="1.3"/><circle cx="5" cy="12" r="1.3"/><circle cx="5" cy="18" r="1.3"/>',
+    "reemplazar": '<rect x="3" y="3" width="13" height="11" rx="2"/><path d="m3 12 4-4 5 5"/><path d="M19 9v10H9"/><path d="m12 16-3 3 3 3"/>',
     "goma": '<path d="M8 20 3.5 15.5a1.5 1.5 0 0 1 0-2.1L13 4l7 7-9 9z"/><path d="M8 20h12M8.5 8.5l7 7"/>',
 }
 # Marca propia de la familia TallerAdam (mismo fondo que Atrapa): la hoja modificada delante de la original,

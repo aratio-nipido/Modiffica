@@ -246,6 +246,85 @@ check(cv.editing and cv.editing["o"]["text"] == "Linea numero 3 del texto", "edi
 cv.editing["editor"].setPlainText("Linea cambiada")
 cv.finish_edit()
 check("Linea cambiada" in w.doc.build()[0].get_text(), "el texto editado se guarda")
+
+# Sacar una imagen que trae el PDF para moverla o reemplazarla
+pm = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 40, 20), False)
+pm.clear_with(255)
+for x in range(10):
+    for y in range(5):
+        pm.set_pixel(x, y, (255, 0, 0))                  # esquina roja: así se ve si sale girada o volteada
+isrc = pymupdf.open()
+p = isrc.new_page()
+p.insert_text((100, 215), "texto encima", fontsize=10)
+for i, rot in enumerate((0, 90, 180, 270)):
+    p.insert_image(pymupdf.Rect(100 + i * 110, 200, 180 + i * 110, 240), stream=pm.tobytes("png"), rotate=rot)
+p.insert_text((72, 400), "\u2022", fontsize=12)
+p.insert_text((90, 400), "Primer punto", fontsize=12)
+p.insert_text((72, 500), "1. Uno", fontsize=12)
+w.set_doc(D.Document(isrc.tobytes()))
+ki = w.doc.pages[0]["key"]
+
+
+def red_corner(pg, r):
+    pm_ = pg.get_pixmap(clip=r, matrix=pymupdf.Matrix(2, 2))
+    W, H = pm_.width, pm_.height
+    return [i for i, (x, y) in enumerate(((2, 2), (W - 3, 2), (2, H - 3), (W - 3, H - 3))) if pm_.pixel(x, y)[1] < 100]
+
+
+before = [red_corner(w.doc.page(ki), pymupdf.Rect(im["rect"])) for im in w.doc.images(ki)]
+for im in w.doc.images(ki):
+    w.doc.take_image(ki, im)
+res = w.doc.build()[0]
+after = [red_corner(res, pymupdf.Rect(o["rect"])) for o in w.doc.objects(ki)]
+check(len(before) == 4 and before == after and not w.doc.page(ki).get_images() and "texto encima" in w.doc.page(ki).get_text(),
+      "sacar imágenes del PDF sin girarlas ni borrar el texto de encima", (before, after))
+check(w.doc.undo() and len(w.doc.page(ki).get_images()) == 1 and len(w.doc.objects(ki)) == 3, "deshacer al sacar una imagen")
+for _ in range(3):
+    w.doc.undo()
+cv.go_to(0)
+app.processEvents()
+w.set_tool("cambiar")
+QTest.mouseClick(cv.viewport(), Qt.LeftButton, Qt.NoModifier, at(0, 140, 220))
+QTest.qWait(20)
+o = w.current_selection()
+check(o and o["kind"] == "imagen" and w.p_replace.isVisible() and w.canvas.tool == "cursor", "clic en una imagen del PDF con «Cambiar»")
+img = QImage(10, 40, QImage.Format_RGB32)
+img.fill(QColor("red"))
+buf = QBuffer()
+buf.open(QIODevice.WriteOnly)
+img.save(buf, "PNG")
+w.doc.replace_image(o["id"], bytes(buf.data()), 10, 40)
+r = pymupdf.Rect(w.doc.objects(ki)[0]["rect"])
+check(abs(r.height - 40) < .1 and abs(r.width - 10) < .1 and abs(r.x0 - 135) < .1, "reemplazar una imagen sin deformarla", r)
+w.set_tool("cursor")
+w.canvas.scene().clearSelection()
+w.replace_image()
+check(w.canvas.tool == "cambiar" and w.canvas.replace_next, "«Reemplazar imagen» sin imagen elegida pide hacer clic en una")
+w.set_tool("cursor")
+
+# Listas con viñetas
+check([D.next_item(t) for t in ("• algo", "2. dos", "b) be", "  - guion", "nada")] == ["• ", "3. ", "c) ", "  - ", None],
+      "reconocer líneas de lista")
+check(D.toggle_bullets("uno\ndos") == "• uno\n• dos" and D.toggle_bullets("• uno\n• dos") == "uno\ndos", "poner y quitar viñetas")
+w.set_tool("cambiar")
+QTest.mouseClick(cv.viewport(), Qt.LeftButton, Qt.NoModifier, at(0, 100, 396))
+ed = cv.editing["editor"]
+check(ed.toPlainText() == "• Primer punto", "la viñeta suelta se lleva con su línea", repr(ed.toPlainText()))
+QTest.keyClick(ed, Qt.Key_Return)
+QTest.keyClicks(ed, "Segundo")
+QTest.keyClick(ed, Qt.Key_Return)
+QTest.keyClick(ed, Qt.Key_Return)
+check(ed.toPlainText() == "• Primer punto\n• Segundo\n", "Intro añade otra línea a la lista (y en una vacía la acaba)", repr(ed.toPlainText()))
+cv.finish_edit()
+w.set_tool("cambiar")
+QTest.mouseClick(cv.viewport(), Qt.LeftButton, Qt.NoModifier, at(0, 80, 496))
+ed = cv.editing["editor"]
+QTest.keyClick(ed, Qt.Key_Return)
+QTest.keyClicks(ed, "Dos")
+check(ed.toPlainText() == "1. Uno\n2. Dos", "las listas numeradas siguen contando", repr(ed.toPlainText()))
+cv.finish_edit()
+text = w.doc.build()[0].get_text()
+check("• Segundo" in text and "2. Dos" in text, "las líneas nuevas de la lista se guardan")
 w.hide()
 
 # Preferencias

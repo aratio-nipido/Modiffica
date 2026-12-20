@@ -3,7 +3,7 @@ import pymupdf
 from PySide6.QtCore import QPointF, QRectF, QSizeF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QKeySequence, QPainter, QPen, QTextOption
 from PySide6.QtWidgets import (QApplication, QStyle, QGraphicsItem, QGraphicsObject, QGraphicsRectItem, QGraphicsScene, QGraphicsView,
-                               QInputDialog, QPlainTextEdit, QToolTip)
+                               QInputDialog, QMenu, QPlainTextEdit, QToolTip)
 from . import documento as D, seleccion as S
 from .idioma import tr
 
@@ -150,7 +150,27 @@ class Editor(QPlainTextEdit):
         if e.key() == Qt.Key_Escape or e.key() in (Qt.Key_Return, Qt.Key_Enter) and e.modifiers() & Qt.ControlModifier:
             self.done.emit(True)
             return
+        if e.key() in (Qt.Key_Return, Qt.Key_Enter) and not e.modifiers() & Qt.ShiftModifier and self.continue_list():
+            return
         super().keyPressEvent(e)
+
+    def continue_list(self):
+        """Intro en una línea de lista («• algo», «2. algo»): la línea nueva empieza igual (2. pasa a 3.).
+        Intro en una viñeta vacía la quita y acaba la lista. Mayús+Intro salta de línea sin viñeta."""
+        cur = self.textCursor()
+        block = cur.block().text()
+        nxt = D.next_item(block)
+        if nxt is None or cur.positionInBlock() < len(block) - len(block.lstrip()):
+            return False
+        m = D.LIST_ITEM.match(block)
+        if not block[m.end():].strip():               # viñeta vacía: se quita
+            cur.movePosition(cur.MoveOperation.StartOfBlock)
+            cur.movePosition(cur.MoveOperation.EndOfBlock, cur.MoveMode.KeepAnchor)
+            cur.insertText("")
+            return True
+        cur.insertText("\n" + nxt)
+        self.setTextCursor(cur)
+        return True
 
     def focusOutEvent(self, e):
         super().focusOutEvent(e)
@@ -170,7 +190,8 @@ class Canvas(QGraphicsView):
         self.win, self.doc, self.items, self.zoom, self.fit = win, None, {}, 1.0, "ancho"   # fit: "ancho", "pagina" o False
         self.tool, self.accent, self.current = "cursor", "#F0A53A", -1
         self.editing, self.hover_line, self.lines_cache = None, None, {}
-        self.words_cache, self.marks_cache = {}, {}
+        self.words_cache, self.marks_cache, self.images_cache = {}, {}, {}
+        self.replace_next = False         # «Reemplazar imagen» sin imagen elegida: la próxima que se saque se reemplaza
         self.tsel, self.selecting, self.text_menu = None, False, None   # texto del PDF elegido con el ratón
         self.setObjectName("desk")
         self.setScene(QGraphicsScene(self))
@@ -284,6 +305,7 @@ class Canvas(QGraphicsView):
         self.lines_cache.clear()
         self.words_cache.clear()
         self.marks_cache.clear()
+        self.images_cache.clear()
 
     # ---------- dibujar ----------
     def visible_pages(self, margin=1.0):
@@ -542,6 +564,11 @@ class Canvas(QGraphicsView):
                 self.show_highlight(page, q)
                 self.viewport().setCursor(Qt.IBeamCursor)
                 return
+            im, q = self.image_at(page, sp) if page else (None, None)
+            if im:
+                self.show_highlight(page, q)
+                self.viewport().setCursor(Qt.PointingHandCursor)
+                return
             self.hide_highlight()
             self.viewport().setCursor(Qt.ArrowCursor)
         elif self.tool == "texto" and not isinstance(under, ObjItem):
@@ -586,7 +613,12 @@ class Canvas(QGraphicsView):
                 if it:
                     self.edit_item(it, fresh=True)
                 return
-            self.say.emit(tr('Pasa el ratón por encima de un texto del PDF y haz clic para cambiarlo.'))
+            im, _q = self.image_at(page, sp)
+            if im:
+                self.hide_highlight()
+                self.take_image(page, im)
+                return
+            self.say.emit(tr('Pasa el ratón por encima de un texto o una imagen del PDF y haz clic para cambiarlo.'))
         super().mousePressEvent(e)
 
     def mouseReleaseEvent(self, e):
@@ -637,6 +669,64 @@ class Canvas(QGraphicsView):
             return False
         self.win.insert_image_data(img)
         return True
+
+    # ---------- imágenes que trae el PDF ----------
+    def image_at(self, page, scene_pt):
+        """La imagen del PDF que hay en ese punto (la más pequeña si hay varias) y su caja en pantalla."""
+        key = (page.key, self.doc.version, self.doc.entry(page.key)["rot"])
+        if key not in self.images_cache:
+            self.images_cache[key] = self.doc.images(page.key)
+        u = self.unrotated(page, scene_pt)
+        hits = [im for im in self.images_cache[key] if pymupdf.Rect(im["rect"]).contains(u)]
+        if not hits:
+            return None, None
+        im = min(hits, key=lambda im: pymupdf.Rect(im["rect"]).get_area())
+        return im, to_q(pymupdf.Rect(im["rect"]) * self.doc.page(page.key).rotation_matrix)
+
+    def take_image(self, page, im):
+        """Saca una imagen del PDF para moverla, cambiarle el tamaño, borrarla o reemplazarla."""
+        o = self.doc.take_image(page.key, im)
+        if o is None:
+            self.say.emit(tr('Esa imagen no se puede cambiar.'))
+            return None
+        self.clear_caches()
+        self.render_visible()
+        self.tool_done.emit()
+        self.select(o["id"])
+        if self.replace_next:
+            self.replace_next = False
+            QTimer.singleShot(0, self.win.replace_image)
+        else:
+            self.say.emit(tr('Imagen lista: muévela, cambia su tamaño, bórrala o reemplázala.'))
+        return o
+
+    def contextMenuEvent(self, e):
+        """Clic derecho en una imagen (del PDF o añadida): reemplazarla, moverla o borrarla."""
+        if not self.doc or self.editing:
+            return super().contextMenuEvent(e)
+        pos = e.pos()
+        sp = self.mapToScene(pos)
+        under = self.itemAt(pos)
+        m = QMenu(self)
+        if isinstance(under, ObjItem) and self.obj(under.oid) and self.obj(under.oid)["kind"] == "imagen":
+            self.scene().clearSelection()
+            under.setSelected(True)
+            m.addAction(tr('Reemplazar imagen…'), self.win.replace_image)
+            m.addAction(tr('Borrar imagen'), self.delete_selected)
+        else:
+            page = None if isinstance(under, ObjItem) else self.page_at(sp)
+            im, _q = self.image_at(page, sp) if page else (None, None)
+            if not im:
+                return super().contextMenuEvent(e)
+
+            def take(then=None):
+                o = self.take_image(page, im)
+                if o and then:
+                    then()
+            m.addAction(tr('Reemplazar imagen…'), lambda: (setattr(self, "replace_next", True), take()))
+            m.addAction(tr('Mover o cambiar el tamaño'), take)
+            m.addAction(tr('Borrar imagen'), lambda: take(self.delete_selected))
+        m.exec(e.globalPos())
 
     # ---------- elegir texto del PDF ----------
     def page_words(self, page):

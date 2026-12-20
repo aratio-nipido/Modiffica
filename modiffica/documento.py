@@ -10,8 +10,8 @@ Todas las medidas están en puntos de la página sin girar, que es lo que usa Py
 """
 import copy, itertools, math, os, re, tempfile, time
 import pymupdf
-from PySide6.QtCore import QObject, Signal
-from PySide6.QtGui import QImage
+from PySide6.QtCore import QBuffer, QIODevice, QObject, Signal
+from PySide6.QtGui import QImage, QTransform
 from . import core
 
 UNDO_MAX = 60
@@ -364,6 +364,13 @@ class Document(QObject):
 
     def _take_line(self, key, line):
         page = self.page(key)
+        line = dict(line, text=clean_bullet(line["text"]))
+        mark = bullet_before(self.lines(key), line)
+        if mark:                                   # la viñeta está suelta delante: se lleva con la línea
+            r = pymupdf.Rect(mark["rect"])
+            shrink = (0, r.height * .15, 0, -r.height * .15) if mark["rot"] in (0, 180) else (r.width * .15, 0, -r.width * .15, 0)
+            page.add_redact_annot(r + shrink, fill=False, cross_out=False)
+            line = dict(line, text="• " + line["text"], rect=list(pymupdf.Rect(line["rect"]) | r))
         r = pymupdf.Rect(line["rect"])
         shrink = (0, r.height * .15, 0, -r.height * .15) if line["rot"] in (0, 180) else (r.width * .15, 0, -r.width * .15, 0)
         page.add_redact_annot(r + shrink, fill=False, cross_out=False)
@@ -386,6 +393,49 @@ class Document(QObject):
         o["rect"] = rect
         fit_text(o)
         return self.add(key, o, record=False)
+
+    # ---------- imágenes que trae el PDF ----------
+    def images(self, key):
+        """Imágenes de la página que se pueden sacar para moverlas o reemplazarlas: dict(rect, xref, transform)."""
+        out = []
+        for info in self.page(key).get_image_info(xrefs=True):
+            r = pymupdf.Rect(info["bbox"])
+            if info.get("xref") and not r.is_empty and r.width > 2 and r.height > 2:
+                out.append(dict(rect=list(r), xref=info["xref"], transform=list(info["transform"])))
+        return out
+
+    def take_image(self, key, img):
+        """Quita una imagen que trae el PDF y la convierte en una imagen añadida: se puede mover, cambiar de tamaño,
+        borrar o reemplazar. Se deshace con Ctrl+Z."""
+        data = image_png(self.src, img["xref"], img["transform"])
+        if data is None:
+            return None
+        self.begin(heavy=True)
+        page = self.page(key)
+        r = pymupdf.Rect(img["rect"])
+        others = [pymupdf.Rect(o["rect"]) for o in self.images(key) if o["rect"] != img["rect"] or o["xref"] != img["xref"]]
+        alone = not any((o & r).get_area() > 1 for o in others)
+        page.add_redact_annot(r, fill=False, cross_out=False)
+        # Si otra imagen la toca (p. ej. un fondo), solo se borra lo que hay justo debajo y no la imagen entera de al lado.
+        page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_REMOVE if alone else pymupdf.PDF_REDACT_IMAGE_PIXELS,
+                              graphics=pymupdf.PDF_REDACT_LINE_ART_NONE, text=pymupdf.PDF_REDACT_TEXT_NONE)
+        self.version += 1
+        return self.add(key, dict(kind="imagen", data=data, rect=list(r), rot=0), record=False)
+
+    def replace_image(self, oid, data, width, height):
+        """Pone otra imagen en lugar de una añadida: ocupa la misma caja, sin deformarse, y derecha tal como se ve la página."""
+        key, o = self.find_obj(oid)
+        if not o or o["kind"] != "imagen":
+            return None
+        pg = self.page(key)
+        box = pymupdf.Rect(o["rect"]) * pg.rotation_matrix        # tal como se ve
+        box.normalize()
+        f = min(box.width / max(1, width), box.height / max(1, height))
+        w, h = width * f, height * f
+        c = box.tl + (box.br - box.tl) * .5
+        u = pymupdf.Rect(c.x - w / 2, c.y - h / 2, c.x + w / 2, c.y + h / 2) * pg.derotation_matrix
+        u.normalize()
+        return self.update(oid, data=data, rect=list(u), rot=self.entry(key)["rot"])
 
     # ---------- palabras, marcas y comentarios ----------
     def words(self, key):
@@ -543,6 +593,75 @@ class Document(QObject):
             raise
         self.path, self.dirty = path, False
         self.changed.emit("estado")
+
+
+# ---------- viñetas ----------
+BULLETS = "•·◦▪■●○‣∙–-*"
+# Las viñetas que vienen con fuentes de símbolos (Symbol, Wingdings) salen como letras privadas: se cambian por «•».
+ODD_BULLETS = dict.fromkeys(map(ord, "\uf0b7\uf0a7\uf076\uf0d8\uf0fc\uf06c\uf06e\uf0a8"), "•")
+LIST_ITEM = re.compile(r"^(\s*)([•·◦▪■●○‣∙–\-*]|\d{1,3}[.)]|[a-zA-Z][.)])(\s+)")
+
+
+def clean_bullet(text):
+    return text.translate(ODD_BULLETS)
+
+
+def bullet_before(lines, line):
+    """La viñeta suelta (otra «línea» con solo «•») que hay justo delante de esta línea, o None."""
+    if line["rot"] != 0 or LIST_ITEM.match(clean_bullet(line["text"])):
+        return None
+    r = pymupdf.Rect(line["rect"])
+    for ln in lines:
+        b = pymupdf.Rect(ln["rect"])
+        if (ln["rot"] == 0 and clean_bullet(ln["text"]).strip() in BULLETS and len(ln["text"].strip()) == 1
+                and b.x1 <= r.x0 + 1 and r.x0 - b.x1 < r.height * 3 and abs((b.y0 + b.y1) - (r.y0 + r.y1)) < r.height * .8):
+            return ln
+    return None
+
+
+def next_item(line):
+    """Lo que va al principio de la línea siguiente de una lista: «• », «2. », «c) »… o None si no es una lista."""
+    m = LIST_ITEM.match(line)
+    if not m:
+        return None
+    indent, mark, gap = m.groups()
+    if mark[:-1].isdigit():
+        mark = f"{int(mark[:-1]) + 1}{mark[-1]}"
+    elif len(mark) == 2 and mark[0].isalpha() and mark[0] not in "zZ":
+        mark = chr(ord(mark[0]) + 1) + mark[1]
+    return indent + mark + gap
+
+
+def toggle_bullets(text):
+    """Pone «• » delante de cada línea, o lo quita si ya todas lo tienen."""
+    lines = text.split("\n")
+    if all(LIST_ITEM.match(ln) for ln in lines if ln.strip()):
+        return "\n".join(LIST_ITEM.sub(r"\1", ln, count=1) for ln in lines)
+    return "\n".join("• " + ln if ln.strip() else ln for ln in lines)
+
+
+def image_png(pdf, xref, transform):
+    """La imagen `xref` en PNG, girada o volteada como se ve en la página (según su `transform`). None si no se puede."""
+    try:
+        pix = pymupdf.Pixmap(pdf, xref)
+        smask = pdf.xref_get_key(xref, "SMask")
+        if smask[0] == "xref":
+            pix = pymupdf.Pixmap(pix, pymupdf.Pixmap(pdf, int(smask[1].split()[0])))
+        if pix.colorspace and pix.colorspace.n not in (1, 3):           # CMYK y otros: a RGB
+            pix = pymupdf.Pixmap(pymupdf.csRGB, pix)
+        img = QImage.fromData(pix.tobytes("png"), "PNG")
+    except (RuntimeError, ValueError):
+        return None
+    if img.isNull():
+        return None
+    sign = lambda v: 0 if abs(v) < 1e-6 else (1 if v > 0 else -1)
+    a, b, c, d = (sign(v) for v in transform[:4])
+    if (a, b, c, d) != (1, 0, 0, 1) and abs(a * d - b * c) == 1:
+        img = img.transformed(QTransform(a, b, c, d, 0, 0))
+    buf = QBuffer()
+    buf.open(QIODevice.WriteOnly)
+    img.save(buf, "PNG")
+    return bytes(buf.data())
 
 
 # ---------- marcas de texto ----------

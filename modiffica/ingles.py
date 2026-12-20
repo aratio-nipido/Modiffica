@@ -195,4 +195,18 @@ TEXTOS = {
     "Elegir todo el texto de la página": "Select all the text on the page",
     "Comentario": "Comment",
     "Escribe el comentario. Se verá al pasar el ratón por el texto resaltado.": "Write the comment. It shows when the mouse passes over the highlighted text.",
+    # Imágenes del PDF y viñetas
+    "Cambiar un texto o una imagen que ya trae el PDF": "Change a text or an image that is already in the PDF",
+    "Haz clic en un texto o una imagen del PDF para cambiarlo.": "Click a text or an image in the PDF to change it.",
+    "Pasa el ratón por encima de un texto o una imagen del PDF y haz clic para cambiarlo.": "Move the mouse over a text or an image in the PDF and click to change it.",
+    "Esa imagen no se puede cambiar.": "That image can't be changed.",
+    "Imagen lista: muévela, cambia su tamaño, bórrala o reemplázala.": "Image ready: move it, resize it, delete it or replace it.",
+    "Reemplazar imagen…": "Replace image…",
+    "Reemplazar imagen": "Replace image",
+    "Borrar imagen": "Delete image",
+    "Mover o cambiar el tamaño": "Move or resize",
+    "Poner otra imagen en su lugar": "Put another image in its place",
+    "Pon otra imagen en lugar de una que ya trae el PDF (o de la imagen elegida)": "Put another image in place of one already in the PDF (or of the selected image)",
+    "Haz clic en la imagen que quieras reemplazar.": "Click the image you want to replace.",
+    "Viñetas: pone o quita «•» delante de cada línea": "Bullets: adds or removes «•» before each line",
 }
