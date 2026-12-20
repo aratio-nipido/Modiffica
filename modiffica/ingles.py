@@ -172,4 +172,11 @@ TEXTOS = {
     "Vuelve a las opciones de fábrica. No borra tus recientes, destacados ni carpetas.": "Goes back to the factory options. Your recent files, starred files and folders are not deleted.",
     "Zoom al abrir": "Zoom on open",
     "¿Volver a las preferencias de fábrica? Tus recientes, destacados y carpetas no se borran.": "Go back to the factory preferences? Your recent files, starred files and folders are not deleted.",
+    "Ver {0}": "See {0}",
+    "Más programas de {0}": "More programs by {0}",
+    "{0} lo hace {1}": "{0} is made by {1}",
+    "{0} tiene más programas gratis, por si te interesan:": "{0} has more free programs, in case you are interested:",
+    "Descarga vídeos y música de Internet, convierte y recorta tus archivos. Gratis y sin anuncios.": "Downloads videos and music from the Internet, converts and trims your files. Free and without ads.",
+    "No volver a mostrar": "Don't show again",
+    "Recordármelos de vez en cuando al abrir Modiffica": "Remind me of them now and then when Modiffica opens",
 }

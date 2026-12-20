@@ -950,6 +950,13 @@ def main():
         w.splash.start(w)
     except Exception:                        # la animación nunca debe impedir que se abra el programa
         w.splash = None
+    try:
+        from . import arranque, familia
+        w.uso = familia.contar_uso(w)
+        if familia.toca(w.s):                # cuando ya ha terminado la animación del logo
+            QTimer.singleShot(arranque.TOTAL + 400, lambda: familia.mostrar(w))
+    except Exception:                        # el aviso tampoco
+        pass
     files = [a for a in sys.argv[1:] if a.lower().endswith(".pdf") and os.path.isfile(a)]
     if not files and w.s["al_abrir"] == "ultimo":
         files = [p for p in w.s["recientes"][:1] if os.path.isfile(p)]
