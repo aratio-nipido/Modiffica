@@ -8,6 +8,7 @@ Editor de PDF gratuito para Windows 10/11, de la familia **TallerAdam** (como [A
 - cambia los textos que ya trae el PDF;
 - inserta imágenes, muévelas y cámbiales el tamaño;
 - gira, borra y reordena páginas;
+- pon encabezado y pie de página (con número de página, total y fecha);
 - deshaz/rehaz, guarda e imprime.
 
 Antes de abrir nada, la pantalla de inicio (al estilo de Acrobat) muestra los PDF recientes, los destacados

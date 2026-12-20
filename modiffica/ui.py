@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QColo
                                QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
                                QMenu, QMessageBox, QSpinBox, QStackedWidget, QStyle, QStyledItemDelegate, QToolButton,
                                QVBoxLayout, QWidget)
-from . import core, documento as D, idioma, inicio, panel, style
+from . import core, documento as D, encabezado, idioma, inicio, panel, style
 from .idioma import tr, trf
 from .lienzo import Canvas
 from .piezas import button, combo, label, row
@@ -418,7 +418,7 @@ class Window(QMainWindow):
     def update_buttons(self):
         has = self.doc is not None
         for b in (self.b_save, self.b_image, self.b_rl, self.b_rr, self.b_del, *self.tools.values(), *self.panel_tools.values(),
-                  *self.pn_pages, self.pn_organize, self.pn_image):
+                  *self.pn_pages, self.pn_organize, self.pn_image, self.pn_header):
             b.setEnabled(has)
         self.b_undo.setEnabled(has and bool(self.doc.undo_stack))
         self.b_redo.setEnabled(has and bool(self.doc.redo_stack))
@@ -551,6 +551,25 @@ class Window(QMainWindow):
         self.b_panel.setChecked(on)
         if on != self.s["panel"]:
             self.s.put("panel", on)
+
+    def header_footer(self):
+        if not self.doc:
+            return
+        self.canvas.finish_edit()
+        self.set_tool("cursor")
+        dlg = encabezado.HeaderFooterDialog(self, getattr(self, "last_hf", None))
+        if dlg.exec() != QDialog.Accepted:
+            return
+        hf = dlg.value()
+        self.last_hf = hf                     # la próxima vez se abre con lo mismo
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            n = self.doc.add_header_footer(hf)
+        finally:
+            QApplication.restoreOverrideCursor()
+        if n:
+            self.toast(trf('Encabezado y pie añadidos en {0} páginas. Puedes quitarlos con Ctrl+Z.', n) if n > 1 else
+                       tr('Encabezado y pie añadidos. Puedes quitarlos con Ctrl+Z.'))
 
     def organize_pages(self):
         """Las páginas se organizan en las miniaturas: se muestran y se explica cómo."""

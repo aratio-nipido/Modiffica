@@ -8,7 +8,7 @@ Cómo se guarda el trabajo mientras se edita:
   hasta guardar; al guardar se escribe dentro del PDF.
 Todas las medidas están en puntos de la página sin girar, que es lo que usa PyMuPDF.
 """
-import copy, itertools, os, re, tempfile
+import copy, itertools, os, re, tempfile, time
 import pymupdf
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QImage
@@ -41,8 +41,21 @@ def text_width(o):
 def put_text(page, rect, o):
     """Escribe un texto añadido. Se usa igual para verlo en pantalla y para guardarlo, así coinciden."""
     name, file = core.font_file(o["font"], o["bold"], o["italic"])
+    if file:
+        name = free_font_name(page, name)
     return page.insert_textbox(rect, o["text"], fontsize=o["size"], fontname=name, fontfile=file,
                                color=rgb(o["color"]), rotate=o["rot"], align=o["align"])
+
+
+def free_font_name(page, name):
+    """Un PDF guardado antes con Modiffica ya trae una fuente con este nombre, pero recortada a las letras que usaba.
+    Si se reutilizara, lo nuevo saldría con cuadraditos: entonces se usa otro nombre (M…2, M…3…)."""
+    used = {f[4]: f[3] for f in page.get_fonts()}          # nombre en la página: nombre de la fuente
+    n, i = name, 1
+    while n in used and "+" in used[n]:                   # «ABCDEF+Arial» = fuente recortada
+        i += 1
+        n = f"{name[:18]}{i}"
+    return n
 
 
 def fix_spaces(pdf):
@@ -59,9 +72,43 @@ def fix_spaces(pdf):
                 continue
             tu = int(ref[1].split()[0])
             data = pdf.xref_stream(tu)
-            fixed = re.sub(rb"<00[aA]0>", b"<0020>", data)
+            fixed = nbsp_to_space(data)
             if fixed != data:
                 pdf.update_stream(tu, fixed)
+
+
+def nbsp_to_space(cmap):
+    """Cambia en un ToUnicode el espacio duro (U+00A0) por un espacio normal sin mover nada más.
+    Ojo: en un rango «<de> <a> <00a0>» las letras siguientes del rango (á, ñ…) se cuentan a partir de 00A0,
+    así que el rango se parte en tres: lo de antes, el espacio y lo de después (desde 00A1)."""
+    def fix_range(m):
+        a, b, dst = int(m[1], 16), int(m[2], 16), int(m[3], 16)
+        k = 0xA0 - dst
+        if not 0 <= k <= b - a:
+            return m[0], 0
+        w = len(m[1])
+        h = lambda n: b"<" + format(n, f"0{w}x").encode() + b">"
+        parts = []
+        if k > 0:
+            parts.append(h(a) + b" " + h(a + k - 1) + b" <" + m[3] + b">")
+        parts.append(h(a + k) + b" " + h(a + k) + b" <0020>")
+        if a + k < b:
+            parts.append(h(a + k + 1) + b" " + h(b) + b" <00a1>")
+        return b"\n".join(parts), len(parts) - 1
+
+    def fix_block(m):
+        added = 0
+
+        def one(mm):
+            nonlocal added
+            text, extra = fix_range(mm)
+            added += extra
+            return text
+        body = re.sub(rb"<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>\s*<(00[0-9a-fA-F]{2})>", one, m[2])
+        return str(int(m[1]) + added).encode() + b" beginbfrange" + body + b"endbfrange"
+
+    cmap = re.sub(rb"(\d+)\s+beginbfrange(.*?)endbfrange", fix_block, cmap, flags=re.S)
+    return re.sub(rb"beginbfchar.*?endbfchar", lambda m: re.sub(rb"(<[0-9a-fA-F]+>\s*)<00[aA]0>", rb"\1<0020>", m[0]), cmap, flags=re.S)
 
 
 def put_image(page, rect, o):
@@ -324,6 +371,36 @@ class Document(QObject):
         fit_text(o)
         return self.add(key, o, record=False)
 
+    # ---------- encabezado y pie de página ----------
+    def add_header_footer(self, hf):
+        """Escribe el encabezado y el pie en las páginas first..last (contadas como se ven ahora). Se deshace con Ctrl+Z.
+        Devuelve cuántas páginas se han tocado."""
+        if not any(t.strip() for t in hf["texts"].values()):
+            return 0
+        total = len(self.pages)
+        first, last = max(1, hf.get("first", 1)), min(total, hf.get("last", total))
+        if first > last:
+            return 0
+        self.begin(heavy=True)
+        today = time.strftime("%d/%m/%Y")
+        for i in range(first - 1, last):
+            stamp(self.page(self.pages[i]["key"]), hf, i + 1, total, today)
+        self.version += 1
+        self.changed.emit("paginas")
+        return last - first + 1
+
+    def preview_header_footer(self, key, hf, scale):
+        """Imagen de una página con el encabezado y el pie puestos, sin cambiar nada del documento."""
+        e = self.entry(key)
+        tmp = pymupdf.open()
+        tmp.insert_pdf(self.src, from_page=e["src"], to_page=e["src"])
+        page = tmp[0]
+        page.set_rotation(e["rot"])
+        stamp(page, hf, self.index(key) + 1, len(self.pages), time.strftime("%d/%m/%Y"))
+        img = render_page(page, scale)
+        tmp.close()
+        return img
+
     # ---------- guardar ----------
     def build(self):
         """El PDF final, con todo aplicado."""
@@ -366,6 +443,38 @@ class Document(QObject):
             raise
         self.path, self.dirty = path, False
         self.changed.emit("estado")
+
+
+# ---------- encabezado y pie de página ----------
+# Huecos: h = encabezado, f = pie; l, c, r = izquierda, centro, derecha.
+HF_SLOTS = ("hl", "hc", "hr", "fl", "fc", "fr")
+# Marcas que se cambian por su valor en cada página (en español y en inglés, según el idioma con el que se escribieron).
+HF_PAGE, HF_TOTAL, HF_DATE = ("[página]", "[page]"), ("[total]",), ("[fecha]", "[date]")
+
+
+def hf_text(text, num, total, today):
+    for marks, value in ((HF_PAGE, num), (HF_TOTAL, total), (HF_DATE, today)):
+        for m in marks:
+            text = text.replace(m, str(value))
+    return text
+
+
+def stamp(page, hf, num, total, today):
+    """Escribe los textos de `hf` en una página, colocados según se ve la página (aunque esté girada)."""
+    w, h = page.rect.width, page.rect.height           # tal como se ve
+    line = hf["size"] * 1.5 + 2
+    for slot in HF_SLOTS:
+        text = hf["texts"].get(slot, "").strip()
+        if not text:
+            continue
+        y0 = hf["top"] if slot[0] == "h" else h - hf["bottom"] - line
+        box = pymupdf.Rect(hf["side"], y0, w - hf["side"], y0 + line)
+        u = box * page.derotation_matrix                  # a medidas de la página sin girar
+        u.normalize()
+        o = dict(text=hf_text(text, num, total, today), font=hf["font"], size=hf["size"], color=hf["color"],
+                 bold=hf.get("bold", False), italic=False, rot=page.rotation, align="lcr".index(slot[1]))
+        if put_text(page, u, o) < 0:                     # no cabe: se deja más sitio para que no se pierda
+            put_text(page, u + (0, -line, 0, line), o)
 
 
 # ---------- crear PDF nuevos ----------
