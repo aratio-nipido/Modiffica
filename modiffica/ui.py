@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QColo
                                QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
                                QMenu, QMessageBox, QSpinBox, QStackedWidget, QStyle, QStyledItemDelegate, QToolButton,
                                QVBoxLayout, QWidget)
-from . import core, documento as D, idioma, inicio, style
+from . import core, documento as D, idioma, inicio, panel, style
 from .idioma import tr, trf
 from .lienzo import Canvas
 from .piezas import button, combo, label, row
@@ -251,6 +251,10 @@ class Window(QMainWindow):
         self.canvas.say.connect(lambda t: self.statusBar().showMessage(t, 5000))
         body.addWidget(self.thumbs)
         body.addWidget(self.canvas, 1)
+        self.panel, rail = panel.build_panel(self)
+        body.addWidget(self.panel)
+        body.addWidget(rail)
+        self.show_panel(self.s["panel"])
         v.addLayout(body, 1)
         return page
 
@@ -413,7 +417,8 @@ class Window(QMainWindow):
 
     def update_buttons(self):
         has = self.doc is not None
-        for b in (self.b_save, self.b_image, self.b_rl, self.b_rr, self.b_del, *self.tools.values()):
+        for b in (self.b_save, self.b_image, self.b_rl, self.b_rr, self.b_del, *self.tools.values(), *self.panel_tools.values(),
+                  *self.pn_pages, self.pn_organize, self.pn_image):
             b.setEnabled(has)
         self.b_undo.setEnabled(has and bool(self.doc.undo_stack))
         self.b_redo.setEnabled(has and bool(self.doc.redo_stack))
@@ -441,7 +446,7 @@ class Window(QMainWindow):
         self.canvas.finish_edit()
         self.canvas.tool = name
         self.canvas.hide_highlight()
-        for k, b in self.tools.items():
+        for k, b in (*self.tools.items(), *self.panel_tools.items()):
             b.setChecked(k == name)
         hints = {"texto": tr('Haz clic en la página donde quieras escribir.'),
                  "cambiar": tr('Haz clic en un texto del PDF para cambiarlo.')}
@@ -539,6 +544,19 @@ class Window(QMainWindow):
         o = self.doc.add(key, dict(kind="imagen", data=data, rect=[u.x0, u.y0, u.x1, u.y1], rot=self.doc.entry(key)["rot"]))
         self.set_tool("cursor")
         self.canvas.select(o["id"])
+
+    # ---------- panel Editar ----------
+    def show_panel(self, on):
+        self.panel.setVisible(on)
+        self.b_panel.setChecked(on)
+        if on != self.s["panel"]:
+            self.s.put("panel", on)
+
+    def organize_pages(self):
+        """Las páginas se organizan en las miniaturas: se muestran y se explica cómo."""
+        self.thumbs.show()
+        self.thumbs.setFocus()
+        self.statusBar().showMessage(tr('Arrastra las miniaturas para cambiar el orden. Clic derecho para girar o borrar; Ctrl o Mayús para elegir varias.'), 8000)
 
     # ---------- páginas ----------
     def target_pages(self):
