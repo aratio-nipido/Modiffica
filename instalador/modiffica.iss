@@ -8,8 +8,20 @@
 AppId=Modiffica
 AppName=Modiffica
 AppVersion={#AppVersion}
+AppVerName=Modiffica {#AppVersion}
 AppPublisher=TallerAdam
 AppPublisherURL=https://github.com/aratio-nipido/Modiffica
+AppSupportURL=https://github.com/aratio-nipido/Modiffica
+AppUpdatesURL=https://github.com/aratio-nipido/Modiffica/releases
+AppComments=Editor de PDF gratis de TallerAdam
+; Datos que Windows muestra en Propiedades → Detalles del Instalar-Modiffica.exe (el CI comprueba que la versión coincida).
+VersionInfoVersion={#AppVersion}
+VersionInfoProductName=Modiffica
+VersionInfoProductVersion={#AppVersion}
+VersionInfoProductTextVersion={#AppVersion}
+VersionInfoCompany=TallerAdam
+VersionInfoDescription=Instalador de Modiffica, editor de PDF
+VersionInfoCopyright=TallerAdam
 DefaultDirName={localappdata}\Programs\Modiffica
 DefaultGroupName=TallerAdam
 DisableProgramGroupPage=yes
@@ -21,7 +33,18 @@ UninstallDisplayIcon={app}\modiffica.ico
 UninstallDisplayName=Modiffica
 Compression=lzma2/max
 SolidCompression=yes
-WizardStyle=modern
+; Aspecto con la marca (mismos colores que la app y que Atrapa): verde #12352F, naranja #E9A23B, claro #EEF2F0.
+; "dynamic" sigue el modo claro u oscuro de Windows. Las imágenes las dibuja herramientas/imagenes_instalador.py.
+WizardStyle=modern dynamic windows11 includetitlebar
+WizardBackColor=#EEF2F0
+WizardBackColorDynamicDark=#12352F
+WizardImageFile=imagenes\lateral-100.png,imagenes\lateral-125.png,imagenes\lateral-150.png,imagenes\lateral-200.png,imagenes\lateral-250.png
+WizardSmallImageFile=imagenes\logo-100.png,imagenes\logo-125.png,imagenes\logo-150.png,imagenes\logo-200.png,imagenes\logo-250.png
+WizardImageStretch=no
+WizardSmallImageBackColor=#EEF2F0
+WizardSmallImageBackColorDynamicDark=#12352F
+; Página de bienvenida con el logo y qué es Modiffica (el estilo "modern" la oculta si no se pide).
+DisableWelcomePage=no
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
@@ -33,7 +56,21 @@ LicenseFile=..\LICENSE
 Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
+[Messages]
+es.WelcomeLabel1=Te damos la bienvenida a Modiffica {#AppVersion}
+en.WelcomeLabel1=Welcome to Modiffica {#AppVersion}
+es.WelcomeLabel2=Se va a instalar Modiffica {#AppVersion}, el editor de PDF gratis de TallerAdam.%n%nCon Modiffica puedes cambiar textos e imágenes de un PDF, rellenar y firmar formularios, añadir comentarios, sellos y marcas de agua, ordenar páginas y exportar a Word.%n%nSe instala solo para tu usuario, sin pedir permisos de administrador. Tus ajustes se conservan si ya lo tenías.
+en.WelcomeLabel2=This will install Modiffica {#AppVersion}, the free PDF editor from TallerAdam.%n%nWith Modiffica you can change the text and images of a PDF, fill in and sign forms, add comments, stamps and watermarks, reorder pages and export to Word.%n%nIt is installed for your user only, without administrator rights. Your settings are kept if you already had it.
+es.FinishedHeadingLabel=Modiffica {#AppVersion} está instalado
+en.FinishedHeadingLabel=Modiffica {#AppVersion} is installed
+
 [CustomMessages]
+es.Programa=Programa:
+en.Programa=Program:
+es.Descripcion=editor de PDF gratis
+en.Descripcion=free PDF editor
+es.De=De:
+en.De=By:
 es.AbrirCon=Añadir Modiffica a «Abrir con» de los archivos PDF
 en.AbrirCon=Add Modiffica to "Open with" for PDF files
 es.Escritorio=Crear un acceso directo en el escritorio
@@ -70,3 +107,13 @@ Filename: "{app}\python\pythonw.exe"; Parameters: "-s ""{app}\Modiffica.pyw"""; 
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}"
+
+[Code]
+// Página «Listo para instalar»: primero qué se instala (nombre, versión, de quién) y luego carpeta y tareas.
+function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo, MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
+begin
+  Result := CustomMessage('Programa') + NewLine + Space + 'Modiffica {#AppVersion} (' + CustomMessage('Descripcion') + ')' + NewLine +
+    NewLine + CustomMessage('De') + NewLine + Space + 'TallerAdam' + NewLine + NewLine + MemoDirInfo;
+  if MemoTasksInfo <> '' then
+    Result := Result + NewLine + NewLine + MemoTasksInfo;
+end;

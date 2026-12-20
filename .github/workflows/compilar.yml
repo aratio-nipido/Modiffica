@@ -102,6 +102,22 @@ jobs:
           python herramientas\hacer_paquete.py
           Move-Item Modiffica-actualizacion.zip dist\
 
+      - name: Comprobar que el instalador lleva la versión del código
+        shell: pwsh
+        run: |
+          # El título del instalador («Instalar - Modiffica 1.3») y sus Propiedades salen de este número.
+          $version = (Select-String -Path modiffica\core.py -Pattern '^VERSION = "(.+)"').Matches[0].Groups[1].Value
+          $info = (Get-Item dist\Instalar-Modiffica.exe).VersionInfo
+          if ($info.ProductVersion -ne $version) { Write-Error "El instalador dice $($info.ProductVersion) y el código $version."; exit 1 }
+          "Instalador: $($info.ProductName) $($info.ProductVersion) de $($info.CompanyName)"
+
+      - name: Capturas del instalador (temporal)
+        if: github.event_name != 'release'
+        shell: pwsh
+        run: |
+          herramientas\capturas_instalador.ps1 -Modo claro
+          herramientas\capturas_instalador.ps1 -Modo oscuro
+
       - uses: actions/upload-artifact@v7
         with:
           name: Modiffica-windows
