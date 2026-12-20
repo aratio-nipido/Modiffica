@@ -130,6 +130,34 @@ class ObjItem(QGraphicsObject):
         return super().itemChange(change, value)
 
 
+class Tag(QGraphicsItem):
+    """Etiqueta con la medida: siempre del mismo tamaño en pantalla, sea cual sea el zoom."""
+
+    def __init__(self, parent, color):
+        super().__init__(parent)
+        self.text, self.color = "", QColor(color)
+        self.setFlag(QGraphicsItem.ItemIgnoresTransformations)
+        self.setZValue(6)
+
+    def set_text(self, text):
+        self.prepareGeometryChange()
+        self.text = text
+
+    def boundingRect(self):
+        from PySide6.QtGui import QFontMetricsF
+        w = QFontMetricsF(QApplication.font()).horizontalAdvance(self.text) + 16
+        return QRectF(-w / 2, -30, w, 24)
+
+    def paint(self, p, opt, widget=None):
+        r = self.boundingRect()
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(Qt.NoPen)
+        p.setBrush(self.color)
+        p.drawRoundedRect(r, 6, 6)
+        p.setPen(Qt.white)
+        p.drawText(r, Qt.AlignCenter, self.text)
+
+
 class Editor(QPlainTextEdit):
     """Caja donde se escribe. Se coloca encima de la página mientras se edita un texto."""
     done = Signal(bool)
@@ -198,6 +226,7 @@ class Canvas(QGraphicsView):
         self.placing, self.ghost = None, None     # herramienta «colocar»: imagen que se pone donde se hace clic (firma, marca…)
         self.field_boxes, self.field_edit, self.fields_cache = [], None, {}
         self.drawing, self.comments_cache = None, {}
+        self.measure = None                       # la última medida: dict(page, kind, a, b, text, line, tag)
         self.setObjectName("desk")
         self.setScene(QGraphicsScene(self))
         self.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
@@ -249,7 +278,7 @@ class Canvas(QGraphicsView):
         self.finish_field(False)
         sc.clear()
         self.items, self.highlight, self.hover_line = {}, None, None
-        self.ghost, self.field_boxes, self.drawing = None, [], None
+        self.ghost, self.field_boxes, self.drawing, self.measure = None, [], None, None
         if not self.doc:
             return
         sizes = [(e["key"], *self.doc.size(e["key"])) for e in self.doc.pages]
@@ -555,6 +584,9 @@ class Canvas(QGraphicsView):
         if self.drawing:
             self.extend_drawing(self.mapToScene(e.position().toPoint()))
             return
+        if self.measure and self.measure.get("active"):
+            self.extend_measure(self.mapToScene(e.position().toPoint()))
+            return
         super().mouseMoveEvent(e)
         if not self.doc or e.buttons():
             return
@@ -566,7 +598,7 @@ class Canvas(QGraphicsView):
         if self.tool == "fecha":
             self.viewport().setCursor(Qt.IBeamCursor if self.page_at(sp) else Qt.ArrowCursor)
             return
-        if self.tool in DRAW_TOOLS or self.tool == "nota":
+        if self.tool in DRAW_TOOLS or self.tool in ("nota", "medir"):
             self.viewport().setCursor(Qt.CrossCursor if self.page_at(sp) else Qt.ArrowCursor)
             return
         if self.tool in SELECT_TOOLS[1:]:
@@ -647,6 +679,10 @@ class Canvas(QGraphicsView):
             if page:
                 self.start_drawing(page, sp)
             return
+        if self.tool == "medir":
+            if page:
+                self.start_measure(page, sp)
+            return
         if self.tool in SELECT_TOOLS and page:
             i = self.word_index(page, sp)
             if i is not None:                      # empieza a elegir texto del PDF
@@ -689,6 +725,12 @@ class Canvas(QGraphicsView):
         if self.drawing and e.button() == Qt.LeftButton:
             self.finish_drawing()
             return
+        if self.measure and self.measure.get("active") and e.button() == Qt.LeftButton:
+            self.measure["active"] = False
+            if self.measure["a"] == self.measure["b"]:
+                self.clear_measure()
+            self.win.measured(self.measure["text"] if self.measure else "")
+            return
         super().mouseReleaseEvent(e)
 
     def mouseDoubleClickEvent(self, e):
@@ -717,6 +759,7 @@ class Canvas(QGraphicsView):
         if e.key() == Qt.Key_Escape:
             self.stop_placing()
             self.cancel_drawing()
+            self.clear_measure()
             self.clear_text_selection()
             self.scene().clearSelection()
             self.tool_done.emit()
@@ -1110,6 +1153,69 @@ class Canvas(QGraphicsView):
             self.doc.add_ink(d["page"].key, [[(p.x, p.y) for p in pts]], color, width)
         else:
             self.doc.add_shape(d["page"].key, d["kind"], pts[0], pts[-1], color, width)
+
+    # ---------- medir ----------
+    def start_measure(self, page, sp):
+        self.clear_measure()
+        local = page.mapFromScene(sp)
+        line = QGraphicsPathItem(page)
+        pen = QPen(QColor(self.accent), 2)
+        pen.setCosmetic(True)
+        line.setPen(pen)
+        line.setZValue(5)
+        tag = Tag(page, self.accent)
+        self.measure = dict(page=page, kind=self.win.s["medir_tipo"], a=local, b=local, text="", line=line, tag=tag, active=True)
+
+    def extend_measure(self, sp):
+        from . import medir
+        m = self.measure
+        local = m["page"].mapFromScene(sp)
+        r = m["page"].rect()
+        local.setX(min(max(local.x(), r.left()), r.right()))
+        local.setY(min(max(local.y(), r.top()), r.bottom()))
+        m["b"] = local
+        a, b = (m["a"].x(), m["a"].y()), (local.x(), local.y())
+        unit, scale = self.win.s["medir_unidad"], self.win.s["medir_escala"]
+        path = QPainterPath()
+        if m["kind"] == "area":
+            path.addRect(QRectF(m["a"], local).normalized())
+            m["text"] = medir.area_text(a, b, unit, scale)
+            m["tag"].setPos(QRectF(m["a"], local).normalized().center())
+        else:
+            import math
+            path.moveTo(m["a"])
+            path.lineTo(local)
+            ang = math.atan2(b[1] - a[1], b[0] - a[0]) + math.pi / 2
+            for pt in (m["a"], local):                      # rayitas en los extremos
+                d = QPointF(math.cos(ang), math.sin(ang)) * (5 / max(.01, self.scale_px()))
+                path.moveTo(pt - d)
+                path.lineTo(pt + d)
+            m["text"] = medir.distance_text(a, b, unit, scale)
+            m["tag"].setPos((m["a"] + local) / 2)
+        m["line"].setPath(path)
+        m["tag"].set_text(m["text"])
+        m["tag"].update()
+        self.win.measured(m["text"])
+
+    def clear_measure(self):
+        m, self.measure = self.measure, None
+        if m:
+            for it in (m["line"], m["tag"]):
+                if it.scene() is not None:
+                    self.scene().removeItem(it)
+            self.win.measured("")
+
+    def keep_measure(self):
+        """Pasa la medida al PDF: la línea o el rectángulo y la medida escrita al lado (como comentario)."""
+        m = self.measure
+        if not m or not m["text"] or m.get("active"):
+            return False
+        pg = self.doc.page(m["page"].key)
+        a = pymupdf.Point(m["a"].x(), m["a"].y()) * pg.derotation_matrix
+        b = pymupdf.Point(m["b"].x(), m["b"].y()) * pg.derotation_matrix
+        self.clear_measure()
+        self.doc.add_measure(m["page"].key, m["kind"], a, b, m["text"], self.win.s["c_color"])
+        return True
 
     # ---------- campos de formulario ----------
     def page_fields(self, page):

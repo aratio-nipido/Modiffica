@@ -22,6 +22,8 @@ DEFAULTS = {
     "c_color": "#D23C2D", "c_grosor": 2,
     # Sellos: fecha y nombre debajo del texto
     "sello_fecha": True, "sello_nombre": "",
+    # Medir
+    "medir_tipo": "distancia", "medir_unidad": "cm", "medir_escala": 1,
     # Preferencias
     "letra": "normal", "al_abrir": "inicio", "miniaturas": True, "guardar_recientes": True, "carpeta_fija": "", "copia": False,
     # Aviso «Más programas de Adam» (familia.py)
@@ -29,7 +31,8 @@ DEFAULTS = {
 }
 ZOOMS = ("ancho", "pagina", "50", "75", "100", "125", "150", "200")
 CHOICES = {"tema": ("claro", "oscuro", "sistema"), "idioma": tuple(k for k, _n in idioma.LANGS), "alinear": (0, 1, 2),
-           "letra": ("pequena", "normal", "grande"), "al_abrir": ("inicio", "ultimo"), "zoom": ZOOMS}
+           "letra": ("pequena", "normal", "grande"), "medir_tipo": ("distancia", "area"), "medir_unidad": ("cm", "mm", "in", "pt"),
+           "medir_escala": (1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000), "al_abrir": ("inicio", "ultimo"), "zoom": ZOOMS}
 KEEP = ("recientes", "destacados", "carpetas", "carpeta", "skip_version", "familia_visto", "familia_fecha")   # lo que no borra «Restablecer»
 LIMITS = {"tamano": (4, 200), "c_grosor": (1, 12), "familia_fecha": (0, 2 ** 40)}
 

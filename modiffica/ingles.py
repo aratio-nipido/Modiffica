@@ -310,4 +310,17 @@ TEXTOS = {
     "Tu propio sello": "Your own stamp", "Gris": "Grey", "Clic derecho para quitarlo de la lista": "Right-click to remove it from the list",
     "Por ejemplo, el sello de tu empresa escaneado. Se guarda para la próxima vez.": "For example, your company's scanned stamp. It's saved for next time.",
     "Haz clic donde quieras poner el sello. Luego puedes moverlo o cambiar su tamaño.": "Click where you want to put the stamp. Then you can move or resize it.",
+    # Medir
+    "Medir objetos": "Measure objects", "Distancias, áreas y planos a escala.": "Distances, areas and scale drawings.",
+    "medir regla distancia area longitud plano escala centimetros": "measure ruler distance area length drawing scale centimeters",
+    "centímetros (cm)": "centimeters (cm)", "milímetros (mm)": "millimeters (mm)", "pulgadas (in)": "inches (in)", "puntos (pt)": "points (pt)",
+    "En un plano a escala 1:100, 1 cm del papel son 100 cm (1 m) de verdad": "On a 1:100 scale drawing, 1 cm on paper is 100 cm (1 m) in real life",
+    "Arrastra sobre la página para medir.": "Drag on the page to measure.", "Añadir la medida al PDF": "Add the measurement to the PDF",
+    "Copiar la medida": "Copy the measurement", "Qué medir": "What to measure", "Distancia": "Distance",
+    "Ancho, alto y área": "Width, height and area", "Unidad": "Unit", "Escala": "Scale", "Medida": "Measurement",
+    "Deja la línea y la medida escrita en el PDF, como un comentario": "Leaves the line and the written measurement in the PDF, as a comment",
+    "Arrastra de un punto a otro": "Drag from one point to another", "Arrastra para dibujar un rectángulo": "Drag to draw a rectangle",
+    "1:1 (tamaño real del papel)": "1:1 (actual paper size)",
+    "Arrastra sobre la página para medir. Esc para terminar.": "Drag on the page to measure. Esc to finish.",
+    "Medida copiada.": "Measurement copied.",
 }
