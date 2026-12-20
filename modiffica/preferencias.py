@@ -8,7 +8,7 @@ from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QColorDialog, QDialog, QFileDialog, QGridLayout, QHBoxLayout,
                                QMessageBox, QPushButton, QScrollArea, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
-from . import core, idioma, style
+from . import core, familia, idioma, style
 from .idioma import tr, trf
 from .piezas import button, combo, label, row
 
@@ -351,6 +351,13 @@ class PrefsDialog(QDialog):
         v.addWidget(label(trf('Tus preferencias se guardan en {0}', str(Path(core.DATA) / "ajustes.json")), "dim", True))
         v.addLayout(row(button(tr('Ver el código'), lambda: QDesktopServices.openUrl(QUrl(f"https://github.com/{core.REPO}"))),
                         button(tr('Atajos de teclado'), self.win.show_keys), None))
+        v.addSpacing(14)
+        v.addWidget(label(trf('Más programas de {0}', core.DEVELOPER), "h2"))
+        for p in familia.PROGRAMAS:
+            v.addWidget(familia.tarjeta(p))
+        self.family = self.check_box(tr('Recordármelos de vez en cuando al abrir Modiffica'), self.s["familia"],
+                                     lambda on: self.s.put("familia", on))
+        v.addWidget(self.family)
         v.addStretch()
         return w
 
