@@ -5,7 +5,7 @@ from . import idioma
 
 APP = "Modiffica"
 BRAND = "TallerAdam"
-VERSION = "1.3"
+VERSION = "1.3.1"
 REPO = "aratio-nipido/Modiffica"   # donde se publican las versiones
 RUNTIME = 1                        # sube solo cuando cambian Python, Qt o PyMuPDF: entonces hace falta el instalador completo
 DEVELOPER = "Adam"
