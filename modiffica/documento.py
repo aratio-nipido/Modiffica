@@ -538,6 +538,38 @@ class Document(QObject):
         a.set_border(width=width)
         return self._annot_done(a, color)
 
+    def add_measure(self, key, kind, a_pt, b_pt, text, color="#D23C2D"):
+        """Una medida en el PDF: la línea (con rayitas en los extremos) o el rectángulo, y la medida escrita al lado.
+        Todo en un paso de deshacer."""
+        self.begin(heavy=True)
+        page = self.page(key)
+        if kind == "area":
+            r = pymupdf.Rect(a_pt, b_pt)
+            r.normalize()
+            shape = page.add_rect_annot(r)
+            rs = r * page.rotation_matrix                   # tal como se ve: la etiqueta va encima del lado de arriba
+            rs.normalize()
+            seen = pymupdf.Point((rs.x0 + rs.x1) / 2, rs.y0)
+        else:
+            shape = page.add_line_annot(pymupdf.Point(a_pt), pymupdf.Point(b_pt))
+            shape.set_line_ends(pymupdf.PDF_ANNOT_LE_BUTT, pymupdf.PDF_ANNOT_LE_BUTT)
+            seen = pymupdf.Point((a_pt[0] + b_pt[0]) / 2, (a_pt[1] + b_pt[1]) / 2) * page.rotation_matrix
+        shape.set_border(width=1.2)
+        shape.set_colors(stroke=rgb(color))
+        shape.set_info(content=text, title=core.APP)
+        shape.update()
+        # La etiqueta, derecha tal como se ve la página, un poco por encima de la medida.
+        w = 5 * len(text) + 12
+        box = pymupdf.Rect(seen.x - w / 2, seen.y - 22, seen.x + w / 2, seen.y - 6) * page.derotation_matrix
+        box.normalize()
+        label = page.add_freetext_annot(box, text, fontsize=9, text_color=rgb(color), fill_color=(1, 1, 1),
+                                        rotate=page.rotation, align=pymupdf.TEXT_ALIGN_CENTER)
+        label.set_info(title=core.APP)
+        label.update()
+        self.version += 1
+        self.changed.emit("contenido")
+        return shape.xref
+
     def comments(self):
         """Todos los comentarios del PDF, en el orden de las páginas: dict(key, page, xref, kind, text, rect)."""
         out = []
@@ -552,8 +584,12 @@ class Document(QObject):
             warnings.simplefilter("ignore")              # líneas y dibujos no tienen «Rect»: PyMuPDF avisa y usa sus bordes
             for a in self.page(key).annots(types=COMMENT_TYPES):
                 kind = COMMENT_KINDS.get(a.type[0], "nota")
-                if kind == "linea" and a.type[0] == pymupdf.PDF_ANNOT_LINE and any(a.line_ends or ()):
-                    kind = "flecha"
+                if kind == "linea" and a.type[0] == pymupdf.PDF_ANNOT_LINE:
+                    ends = set(a.line_ends or ())
+                    if ends & ARROWS:
+                        kind = "flecha"
+                    elif pymupdf.PDF_ANNOT_LE_BUTT in ends:
+                        kind = "medida"
                 out.append(dict(xref=a.xref, kind=kind, text=a.info.get("content", ""), rect=list(a.rect)))
         return out
 
@@ -816,6 +852,7 @@ COMMENT_KINDS = {pymupdf.PDF_ANNOT_TEXT: "nota", pymupdf.PDF_ANNOT_FREE_TEXT: "t
                  pymupdf.PDF_ANNOT_LINE: "linea", pymupdf.PDF_ANNOT_POLYGON: "rect", pymupdf.PDF_ANNOT_POLY_LINE: "linea",
                  pymupdf.PDF_ANNOT_STAMP: "sello"}
 COMMENT_TYPES = tuple(COMMENT_KINDS)
+ARROWS = {pymupdf.PDF_ANNOT_LE_OPEN_ARROW, pymupdf.PDF_ANNOT_LE_CLOSED_ARROW, pymupdf.PDF_ANNOT_LE_R_OPEN_ARROW, pymupdf.PDF_ANNOT_LE_R_CLOSED_ARROW}
 MARK_COLORS = {"resaltar": (1, .87, .25), "comentar": (1, .87, .25), "subrayar": (.1, .45, .85), "tachar": (.85, .15, .15)}
 
 

@@ -628,6 +628,49 @@ check(len(w.doc.objects(k_s)) == 1 and w.doc.objects(k_s)[0]["kind"] == "imagen"
 w.doc.dirty = False
 w.hide()
 
+# Medir objetos
+from modiffica import medir  # noqa: E402
+check(medir.distance_text((0, 0), (72, 0), "cm", 1) == "2,54 cm" and medir.distance_text((0, 0), (72 * 10 / 2.54, 0), "cm", 100) == "10 m"
+      and medir.area_text((0, 0), (72, 36), "in", 1) == "1 × 0,5 in · 0,5 in²", "calcular medidas con unidades y escala")
+w.show()
+msrc = pymupdf.open()
+msrc.new_page()
+msrc.new_page().set_rotation(90)
+w.set_doc(D.Document(msrc.tobytes()))
+w.show_doc()
+w.open_measure()
+check(w.canvas.tool == "medir" and w.rail["medir"].isChecked() and w.measure_tools["distancia"].isChecked() and not w.m_keep.isEnabled(),
+      "«Medir objetos» abre su panel")
+w.m_unit.setCurrentIndex(w.m_unit.findData("cm"))
+w.m_scale.setCurrentIndex(w.m_scale.findData(1))
+ok = True
+for i in (0, 1):
+    cv.go_to(i)
+    app.processEvents()
+    drag(i, (100, 100), (100 + 72 * 4 / 2.54, 100))           # 4 cm
+    t_ = w.m_result.text()
+    ok = ok and t_.endswith(" cm") and abs(float(t_[:-3].replace(",", ".")) - 4) < .1 and bool(cv.measure) and cv.measure["tag"].text == t_
+check(ok and w.m_keep.isEnabled(), "medir una distancia (también en páginas giradas)", (ok, w.m_result.text(), w.m_keep.isEnabled()))
+w.copy_measure()
+check(QApplication.clipboard().text() == w.m_result.text(), "copiar la medida")
+w.m_scale.setCurrentIndex(w.m_scale.findData(50))
+w.set_measure("area")
+cv.go_to(0)
+app.processEvents()
+drag(0, (100, 100), (100 + 72 * 2 / 2.54, 100 + 72 * 1 / 2.54))   # 2 × 1 cm en el papel, a 1:50
+check(" × " in w.m_result.text() and w.m_result.text().endswith("²") and float(w.m_result.text().split(" ")[0].replace(",", ".")) > 50, "medir un área en un plano a escala", w.m_result.text())
+km = w.doc.pages[0]["key"]
+check(cv.keep_measure() and [c["kind"] for c in w.doc.page_comments(km)] == ["rect", "texto"] and cv.measure is None,
+      "añadir la medida al PDF", w.doc.page_comments(km))
+w.set_measure("distancia")
+drag(0, (100, 300), (200, 300))
+QTest.keyClick(cv.viewport(), Qt.Key_Escape)
+check(cv.measure is None and w.canvas.tool == "cursor", "Esc quita la medida")
+w.m_scale.setCurrentIndex(0)
+w.doc.dirty = False
+w.show_panel(True, "editar")
+w.hide()
+
 # Preferencias
 from modiffica import core, preferencias, ingles  # noqa: E402
 check(core.clean({"tema": "rosa", "zoom": "33", "letra": "grande", "al_abrir": "ultimo", "copia": "si"}) == {"letra": "grande", "al_abrir": "ultimo"},

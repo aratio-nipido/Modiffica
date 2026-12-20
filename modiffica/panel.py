@@ -13,7 +13,7 @@ def section(text):
     return label(text.upper(), "panelhead")
 
 
-MODES = ("editar", "rellenar", "comentar")
+MODES = ("editar", "rellenar", "comentar", "medir")
 
 
 def ink_colors():
@@ -85,6 +85,7 @@ def build_panel(win):
     v.addStretch()
     win.panel_stack.addWidget(fill_page(win))
     win.panel_stack.addWidget(comment_page(win))
+    win.panel_stack.addWidget(measure_page(win))
 
     rail = QWidget()
     rail.setObjectName("rail")
@@ -94,7 +95,7 @@ def build_panel(win):
     rv.setSpacing(6)
     win.rail = {}
     for mode, icon, tip in (("editar", "cambiar", tr('Editar')), ("rellenar", "firma", tr('Rellenar y firmar')),
-                            ("comentar", "nota", tr('Comentarios'))):
+                            ("comentar", "nota", tr('Comentarios')), ("medir", "medir", tr('Medir objetos'))):
         b = win.tool_button(icon, tip, lambda m=mode: win.toggle_panel(m), check=True)
         b.setObjectName("railbtn")
         rv.addWidget(b)
@@ -203,6 +204,44 @@ def comment_page(win):
     win.c_list.setContextMenuPolicy(Qt.CustomContextMenu)
     win.c_list.customContextMenuRequested.connect(win.comment_list_menu)
     v.addWidget(win.c_list, 1)
+    return w
+
+
+def measure_page(win):
+    """«Medir objetos»: distancia o rectángulo, unidad, escala del plano y la medida."""
+    from . import medir
+    w, v, item = page(win, tr('Medir objetos'))
+    v.addWidget(section(tr('Qué medir')))
+    win.measure_tools = {
+        "distancia": item("linea", tr('Distancia'), lambda: win.set_measure("distancia"), True, tip=tr('Arrastra de un punto a otro')),
+        "area": item("rectangulo", tr('Ancho, alto y área'), lambda: win.set_measure("area"), True, tip=tr('Arrastra para dibujar un rectángulo')),
+    }
+    v.addSpacing(10)
+    v.addWidget(section(tr('Unidad')))
+    win.m_unit = QComboBox()
+    for name, u in medir.unit_names():
+        win.m_unit.addItem(name, u)
+    win.m_unit.setCurrentIndex(max(0, win.m_unit.findData(win.s["medir_unidad"])))
+    win.m_unit.currentIndexChanged.connect(lambda *_: (win.s.put("medir_unidad", win.m_unit.currentData()), win.canvas.clear_measure()))
+    v.addWidget(win.m_unit)
+    v.addSpacing(6)
+    v.addWidget(section(tr('Escala')))
+    win.m_scale = QComboBox()
+    for n in medir.SCALES:
+        win.m_scale.addItem(tr('1:1 (tamaño real del papel)') if n == 1 else f"1:{n}", n)
+    win.m_scale.setCurrentIndex(max(0, win.m_scale.findData(win.s["medir_escala"])))
+    win.m_scale.currentIndexChanged.connect(lambda *_: (win.s.put("medir_escala", win.m_scale.currentData()), win.canvas.clear_measure()))
+    win.m_scale.setToolTip(tr('En un plano a escala 1:100, 1 cm del papel son 100 cm (1 m) de verdad'))
+    v.addWidget(win.m_scale)
+    v.addSpacing(12)
+    v.addWidget(section(tr('Medida')))
+    win.m_result = label(tr('Arrastra sobre la página para medir.'), "measure", True)
+    win.m_result.setTextInteractionFlags(Qt.TextSelectableByMouse)
+    v.addWidget(win.m_result)
+    win.m_keep = item("mas", tr('Añadir la medida al PDF'), lambda: win.canvas.keep_measure(),
+                      tip=tr('Deja la línea y la medida escrita en el PDF, como un comentario'))
+    win.m_copy = item("copiar", tr('Copiar la medida'), win.copy_measure)
+    v.addStretch()
     return w
 
 

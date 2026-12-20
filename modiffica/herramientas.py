@@ -92,6 +92,8 @@ def tools():
              kw('confidencial borrador transparente fondo'), lambda w: w.watermark()),
         Tool("imprimir", "imprimir", "#5DB7E8", tr('Imprimir'), tr('Imprime todo el PDF o solo algunas páginas.'),
              kw('impresora papel'), lambda w: w.print_doc()),
+        Tool("medir", "medir", "#C08BFF", tr('Medir objetos'), tr('Distancias, áreas y planos a escala.'),
+             kw('medir regla distancia area longitud plano escala centimetros'), lambda w: w.open_measure()),
     ]
 
 
