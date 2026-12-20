@@ -1,7 +1,7 @@
 """Actualizaciones desde las versiones publicadas en GitHub.
 
 Cada versión lleva dos archivos: uno pequeño con el código y el instalador completo.
-El pequeño sirve mientras no cambien los componentes (Python, Qt, ffmpeg), que es lo que indica RUNTIME.
+El pequeño sirve mientras no cambien los componentes (Python, Qt, PyMuPDF), que es lo que indica RUNTIME.
 """
 import hashlib, json, re, shutil, sys, zipfile
 from PySide6.QtCore import QObject, QSettings, QTimer, QUrl, Signal

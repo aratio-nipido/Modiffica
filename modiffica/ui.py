@@ -2,11 +2,11 @@
 import os, shutil, sys
 from pathlib import Path
 import pymupdf
-from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QPoint, QProcess, QRect, QSize, Qt, QTimer, QUrl
-from PySide6.QtGui import QAction, QColor, QDesktopServices, QFont, QIcon, QImage, QKeySequence, QPainter, QPixmap, QShortcut
+from PySide6.QtCore import QBuffer, QIODevice, QProcess, QRect, QSize, Qt, QTimer, QUrl
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QImage, QKeySequence, QPainter, QPixmap, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QFileDialog, QFrame,
                                QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
-                               QMenu, QMessageBox, QSpinBox, QSplitter, QStackedWidget, QStyle, QStyledItemDelegate, QToolButton,
+                               QMenu, QMessageBox, QSpinBox, QStackedWidget, QStyle, QStyledItemDelegate, QToolButton,
                                QVBoxLayout, QWidget)
 from . import core, documento as D, idioma, style
 from .idioma import tr, trf
@@ -353,7 +353,7 @@ class Window(QMainWindow):
             h.addWidget(w)
         h.addSpacing(10)
         h.addWidget(self.p_hint, 1)
-        self.p_delete = self.tool_button("borrar", tr('Borrar el elemento seleccionado'), lambda: self.canvas.delete_selected(), key="Supr")
+        self.p_delete = self.tool_button("borrar", tr('Borrar el elemento seleccionado'), lambda: self.canvas.delete_selected(), key=QKeySequence.Delete)
         h.addWidget(self.p_delete)
         self.p_font.currentIndexChanged.connect(lambda *_: self.set_prop("font", self.p_font.currentData()))
         self.p_size.valueChanged.connect(lambda v: self.set_prop("size", float(v)))
@@ -544,6 +544,7 @@ class Window(QMainWindow):
     def set_prop(self, key, value):
         names = {"font": "fuente", "size": "tamano", "color": "color", "bold": "negrita", "italic": "cursiva", "align": "alinear"}
         self.s.put(names[key], int(value) if key == "size" else value)    # lo próximo que se escriba usará este estilo
+        self.canvas.style_editor(**{key: value})                           # si se está escribiendo, se ve ya
         if self.prop_target and self.doc:
             o = self.doc.update(self.prop_target["id"], **{key: value})
             self.prop_target = o

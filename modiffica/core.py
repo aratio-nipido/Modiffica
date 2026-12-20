@@ -2,7 +2,6 @@
 import json, os, re, sys
 from pathlib import Path
 from . import idioma
-from .idioma import tr
 
 APP = "Modiffica"
 BRAND = "TallerAdam"
