@@ -74,6 +74,8 @@ def tools():
              kw('modificar cambiar escribir texto imagen corregir'), lambda w: (w.show_panel(True), w.set_tool("cambiar"))),
         Tool("rellenar", "firmar", "#A884FF", tr('Rellenar y firmar'), tr('Rellena formularios y pon tu firma o tus iniciales.'),
              kw('firma firmar formulario campos casilla iniciales fecha rellenar'), lambda w: w.open_fill()),
+        Tool("comentar", "comentar", "#F2C14E", tr('Agregar comentarios'), tr('Notas, resaltado, dibujo a mano, flechas y formas.'),
+             kw('comentario nota resaltar subrayar tachar dibujar flecha rectangulo circulo revisar'), lambda w: w.open_comments()),
         Tool("crear", "crear", "#F0A53A", tr('Crear un PDF'), tr('A partir de imágenes o en blanco.'),
              kw('nuevo imagen foto escanear blanco'), lambda w: w.create_menu(), needs_doc=False),
         Tool("combinar", "combinar", "#4C8DFF", tr('Combinar archivos'), tr('Junta varios PDF en uno solo.'),

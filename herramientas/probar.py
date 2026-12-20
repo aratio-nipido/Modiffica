@@ -484,6 +484,71 @@ check(relleno.saved("firma") is None, "borrar la firma guardada")
 w.show_panel(True, "editar")
 w.hide()
 
+# Agregar comentarios
+w.show()
+csrc = pymupdf.open()
+for rot in (0, 90):
+    p = csrc.new_page()
+    for j in range(4):
+        p.insert_text((72, 100 + j * 16), f"Comentar la linea {j} de prueba", fontsize=12)
+    p.set_rotation(rot)
+w.set_doc(D.Document(csrc.tobytes()))
+w.show_doc()
+w.open_comments()
+check(w.panel.isVisible() and w.rail["comentar"].isChecked() and w.c_list.count() == 1 and not w.c_list.item(0).data(Qt.UserRole),
+      "«Agregar comentarios» abre su panel con la lista vacía")
+kc = [e["key"] for e in w.doc.pages]
+ok = True
+for i in (0, 1):
+    cv.go_to(i)
+    app.processEvents()
+    w.set_tool("resaltar")
+    drag(i, (80, 96), (150, 96))
+    ok = ok and len(w.doc.marks(kc[i])) == 1 and w.canvas.tool == "resaltar"
+check(ok, "con «Resaltar», arrastrar sobre el texto lo resalta al soltar (también en páginas giradas)")
+for i in (0, 1):
+    cv.go_to(i)
+    app.processEvents()
+    w.set_tool("dibujar")
+    pa = at(i, 100, 200)
+    QTest.mousePress(cv.viewport(), Qt.LeftButton, Qt.NoModifier, pa)
+    for t_ in range(1, 8):
+        QTest.mouseMove(cv.viewport(), at(i, 100 + t_ * 10, 200 + (t_ % 2) * 15))
+    QTest.mouseRelease(cv.viewport(), Qt.LeftButton, Qt.NoModifier, at(i, 170, 215))
+    w.set_tool("flecha")
+    drag(i, (100, 300), (250, 380))
+    w.set_tool("rect")
+    drag(i, (300, 300), (400, 360))
+kinds = [c["kind"] for c in w.doc.comments()]
+check(kinds.count("dibujo") == 2 and kinds.count("flecha") == 2 and kinds.count("rect") == 2, "dibujar a mano, flechas y rectángulos", kinds)
+rc = next(c for c in w.doc.comments() if c["kind"] == "rect" and c["page"] == 1)
+check(abs(rc["rect"][0] - 300) < 4 and abs(rc["rect"][3] - 360) < 4, "la forma queda donde se dibuja en una página girada", rc["rect"])
+check(w.c_list.count() == len(w.doc.comments()) == 8, "la lista muestra todos los comentarios", w.c_list.count())
+w.set_tool("nota")
+from unittest import mock  # noqa: E402
+with mock.patch("modiffica.lienzo.QInputDialog.getMultiLineText", return_value=("Revisar la cifra", True)):
+    QTest.mouseClick(cv.viewport(), Qt.LeftButton, Qt.NoModifier, at(1, 400, 120))
+nota = [c for c in w.doc.comments() if c["kind"] == "nota"]
+check(len(nota) == 1 and nota[0]["text"] == "Revisar la cifra" and w.canvas.tool == "cursor", "poner una nota")
+w.set_tool("cursor")
+check(cv.note_at(cv.items[kc[1]], cv.mapToScene(at(1, 400, 120))) == "Revisar la cifra", "la nota se ve al pasar el ratón")
+with mock.patch("modiffica.ui.QInputDialog.getMultiLineText", return_value=("Cifra revisada", True)):
+    w.edit_comment(kc[1], nota[0])
+check([c["text"] for c in w.doc.comments() if c["kind"] == "nota"] == ["Cifra revisada"], "editar el texto de una nota")
+w.doc.delete_comment(kc[1], nota[0]["xref"])
+check(not [c for c in w.doc.comments() if c["kind"] == "nota"] and w.c_list.count() == 8, "borrar un comentario")
+check(w.doc.undo() and len(w.doc.comments()) == 9, "deshacer el borrado")
+saved_c = w.doc.build()
+check(sum(len(list(p.annots())) for p in saved_c) == 9, "los comentarios se guardan en el PDF")
+w.s.put("c_color", "#2F6FDB")
+w.set_tool("ovalo")
+drag(0, (100, 500), (200, 560))
+QTest.keyClick(cv.viewport(), Qt.Key_Escape)
+ov = w.doc.page(kc[0]).load_annot(w.doc.comments()[-1]["xref"]) if False else [a for a in w.doc.page(kc[0]).annots() if a.type[1] == "Circle"][0]
+check(abs(ov.colors["stroke"][2] - 0x6F / 0xFF * 0 - 0xDB / 255) < .01 and w.canvas.tool == "cursor", "el color elegido se usa y Esc termina", ov.colors)
+w.show_panel(True, "editar")
+w.hide()
+
 # Preferencias
 from modiffica import core, preferencias, ingles  # noqa: E402
 check(core.clean({"tema": "rosa", "zoom": "33", "letra": "grande", "al_abrir": "ultimo", "copia": "si"}) == {"letra": "grande", "al_abrir": "ultimo"},

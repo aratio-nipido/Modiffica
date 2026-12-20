@@ -1,7 +1,8 @@
 """Panel de la derecha del PDF, al estilo de Acrobat: «Editar», «Rellenar y firmar»… y la barrita vertical
 con un botón para cada uno (pulsar el del panel abierto lo oculta)."""
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QHBoxLayout, QMenu, QStackedWidget, QToolButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QComboBox, QHBoxLayout, QListWidget, QMenu, QPushButton,
+                               QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 from .idioma import tr
 from .piezas import label
 
@@ -12,7 +13,12 @@ def section(text):
     return label(text.upper(), "panelhead")
 
 
-MODES = ("editar", "rellenar")
+MODES = ("editar", "rellenar", "comentar")
+
+
+def ink_colors():
+    return [("#D23C2D", tr('Rojo')), ("#F2C14E", tr('Amarillo')), ("#2E9E5B", tr('Verde')), ("#2F6FDB", tr('Azul')),
+            ("#8E4FD6", tr('Morado')), ("#111111", tr('Negro'))]
 
 
 def page(win, title):
@@ -78,6 +84,7 @@ def build_panel(win):
     item("imprimir", tr('Imprimir'), win.print_doc, key="Ctrl+P")
     v.addStretch()
     win.panel_stack.addWidget(fill_page(win))
+    win.panel_stack.addWidget(comment_page(win))
 
     rail = QWidget()
     rail.setObjectName("rail")
@@ -86,7 +93,8 @@ def build_panel(win):
     rv.setContentsMargins(5, 10, 5, 10)
     rv.setSpacing(6)
     win.rail = {}
-    for mode, icon, tip in (("editar", "cambiar", tr('Editar')), ("rellenar", "firma", tr('Rellenar y firmar'))):
+    for mode, icon, tip in (("editar", "cambiar", tr('Editar')), ("rellenar", "firma", tr('Rellenar y firmar')),
+                            ("comentar", "nota", tr('Comentarios'))):
         b = win.tool_button(icon, tip, lambda m=mode: win.toggle_panel(m), check=True)
         b.setObjectName("railbtn")
         rv.addWidget(b)
@@ -134,6 +142,66 @@ def fill_page(win):
     v.addSpacing(6)
     v.addWidget(label(tr('La firma se pone como una imagen. No es un certificado digital.'), "dim", True))
     v.addStretch()
+    return w
+
+
+def comment_page(win):
+    """«Comentarios»: notas, resaltar, subrayar, tachar, dibujar y formas, y la lista de comentarios del PDF."""
+    w, v, item = page(win, tr('Comentarios'))
+    v.addWidget(section(tr('Añadir')))
+    grid = [("nota", "nota", tr('Nota: haz clic donde ponerla')), ("resaltar", "resaltar", tr('Resaltar: arrastra sobre el texto')),
+            ("subrayar", "subrayar", tr('Subrayar: arrastra sobre el texto')), ("tachar", "tachar", tr('Tachar: arrastra sobre el texto')),
+            ("dibujar", "lapiz", tr('Dibujar a mano alzada')), ("rect", "rectangulo", tr('Rectángulo')),
+            ("ovalo", "ovalo", tr('Óvalo')), ("linea", "linea", tr('Línea')), ("flecha", "flecha", tr('Flecha'))]
+    win.comment_tools = {}
+    rows = None
+    for i, (key, icon, tip) in enumerate(grid):
+        if i % 5 == 0:
+            rows = QHBoxLayout()
+            rows.setSpacing(2)
+            v.addLayout(rows)
+        b = win.tool_button(icon, tip + ("" if key in ("nota",) else "  ·  " + tr('Esc para terminar')), lambda k=key: win.set_tool(k), check=True)
+        b.setObjectName("panelicon")
+        rows.addWidget(b)
+        win.comment_tools[key] = b
+    rows.addStretch()
+    v.addSpacing(6)
+    colors = QHBoxLayout()
+    colors.setSpacing(6)
+    win.c_swatches = QButtonGroup(w)
+    for color, name in ink_colors():
+        b = QPushButton()
+        b.setObjectName("cswatch")
+        b.setCheckable(True)
+        b.setFixedSize(22, 22)
+        b.setCursor(Qt.PointingHandCursor)
+        b.setToolTip(name)
+        b.setAccessibleName(name)
+        b.setStyleSheet(f"QPushButton {{ background: {color}; }}")
+        b.setChecked(color == win.s["c_color"])
+        b.clicked.connect(lambda *_, c=color: win.s.put("c_color", c))
+        win.c_swatches.addButton(b)
+        colors.addWidget(b)
+    colors.addStretch()
+    v.addLayout(colors)
+    win.c_width = QComboBox()
+    for name, px in ((tr('Fino'), 1), (tr('Normal'), 2), (tr('Grueso'), 4), (tr('Muy grueso'), 7)):
+        win.c_width.addItem(name, px)
+    win.c_width.setCurrentIndex(max(0, win.c_width.findData(win.s["c_grosor"])))
+    win.c_width.currentIndexChanged.connect(lambda *_: win.s.put("c_grosor", win.c_width.currentData()))
+    win.c_width.setToolTip(tr('Grosor de los dibujos y las formas'))
+    v.addWidget(win.c_width)
+    v.addSpacing(12)
+    v.addWidget(section(tr('Comentarios de este PDF')))
+    win.c_list = QListWidget()
+    win.c_list.setObjectName("comments")
+    win.c_list.setSelectionMode(QAbstractItemView.SingleSelection)
+    win.c_list.setWordWrap(True)
+    win.c_list.itemClicked.connect(lambda it: win.go_to_comment(it))
+    win.c_list.itemActivated.connect(lambda it: win.edit_comment_item(it))
+    win.c_list.setContextMenuPolicy(Qt.CustomContextMenu)
+    win.c_list.customContextMenuRequested.connect(win.comment_list_menu)
+    v.addWidget(win.c_list, 1)
     return w
 
 

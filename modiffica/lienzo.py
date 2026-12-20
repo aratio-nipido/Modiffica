@@ -1,8 +1,8 @@
 """La zona central: las páginas una debajo de otra, y todo lo que se hace sobre ellas con el ratón."""
 import pymupdf
 from PySide6.QtCore import QPointF, QRectF, QSizeF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QImage, QKeySequence, QPainter, QPen, QPixmap, QTextOption
-from PySide6.QtWidgets import (QApplication, QStyle, QGraphicsItem, QGraphicsObject, QGraphicsPixmapItem, QGraphicsRectItem, QGraphicsScene,
+from PySide6.QtGui import QColor, QImage, QKeySequence, QPainter, QPainterPath, QPen, QPixmap, QTextOption
+from PySide6.QtWidgets import (QApplication, QStyle, QGraphicsItem, QGraphicsObject, QGraphicsPathItem, QGraphicsPixmapItem, QGraphicsRectItem, QGraphicsScene,
                                QGraphicsView, QInputDialog, QLineEdit, QMenu, QPlainTextEdit, QToolTip)
 from . import documento as D, seleccion as S
 from .idioma import tr
@@ -11,6 +11,8 @@ PX = 96 / 72          # píxeles de pantalla por punto de PDF al 100 %
 GAP = 18              # separación entre páginas, en puntos
 HANDLE = 9            # tamaño del tirador para cambiar el tamaño, en píxeles
 ZOOM_MIN, ZOOM_MAX = .1, 6.0
+SELECT_TOOLS = ("cursor", "resaltar", "subrayar", "tachar")     # herramientas con las que se elige texto del PDF arrastrando
+DRAW_TOOLS = ("dibujar", "rect", "ovalo", "linea", "flecha")   # se dibujan arrastrando
 
 
 def to_q(r):
@@ -195,6 +197,7 @@ class Canvas(QGraphicsView):
         self.tsel, self.selecting, self.text_menu = None, False, None   # texto del PDF elegido con el ratón
         self.placing, self.ghost = None, None     # herramienta «colocar»: imagen que se pone donde se hace clic (firma, marca…)
         self.field_boxes, self.field_edit, self.fields_cache = [], None, {}
+        self.drawing, self.comments_cache = None, {}
         self.setObjectName("desk")
         self.setScene(QGraphicsScene(self))
         self.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
@@ -246,7 +249,7 @@ class Canvas(QGraphicsView):
         self.finish_field(False)
         sc.clear()
         self.items, self.highlight, self.hover_line = {}, None, None
-        self.ghost, self.field_boxes = None, []
+        self.ghost, self.field_boxes, self.drawing = None, [], None
         if not self.doc:
             return
         sizes = [(e["key"], *self.doc.size(e["key"])) for e in self.doc.pages]
@@ -308,6 +311,7 @@ class Canvas(QGraphicsView):
 
     def clear_caches(self):
         self.fields_cache.clear()
+        self.comments_cache.clear()
         self.lines_cache.clear()
         self.words_cache.clear()
         self.marks_cache.clear()
@@ -548,6 +552,9 @@ class Canvas(QGraphicsView):
         if self.selecting and e.buttons() & Qt.LeftButton:
             self.extend_text_selection(self.mapToScene(e.position().toPoint()))
             return
+        if self.drawing:
+            self.extend_drawing(self.mapToScene(e.position().toPoint()))
+            return
         super().mouseMoveEvent(e)
         if not self.doc or e.buttons():
             return
@@ -558,6 +565,14 @@ class Canvas(QGraphicsView):
             return
         if self.tool == "fecha":
             self.viewport().setCursor(Qt.IBeamCursor if self.page_at(sp) else Qt.ArrowCursor)
+            return
+        if self.tool in DRAW_TOOLS or self.tool == "nota":
+            self.viewport().setCursor(Qt.CrossCursor if self.page_at(sp) else Qt.ArrowCursor)
+            return
+        if self.tool in SELECT_TOOLS[1:]:
+            page = self.page_at(sp)
+            on_word = page is not None and self.word_index(page, sp) is not None
+            self.viewport().setCursor(Qt.IBeamCursor if on_word else Qt.ArrowCursor)
             return
         if self.tool == "campos":
             page = self.page_at(sp)
@@ -624,7 +639,15 @@ class Canvas(QGraphicsView):
             if page:
                 self.click_field(page, sp)
             return
-        if self.tool == "cursor" and page:
+        if self.tool == "nota":
+            if page:
+                self.note_here(page, sp)
+            return
+        if self.tool in DRAW_TOOLS:
+            if page:
+                self.start_drawing(page, sp)
+            return
+        if self.tool in SELECT_TOOLS and page:
             i = self.word_index(page, sp)
             if i is not None:                      # empieza a elegir texto del PDF
                 self.scene().clearSelection()
@@ -658,8 +681,13 @@ class Canvas(QGraphicsView):
             self.selecting = False
             if (e.position().toPoint() - self.tsel["press"]).manhattanLength() < 4:
                 self.clear_text_selection()        # un clic sin arrastrar no elige nada
+            elif self.tool in SELECT_TOOLS[1:]:
+                self.mark_selection(self.tool)     # con «Resaltar», «Subrayar» o «Tachar» se marca al soltar
             else:
                 self.open_text_menu()
+            return
+        if self.drawing and e.button() == Qt.LeftButton:
+            self.finish_drawing()
             return
         super().mouseReleaseEvent(e)
 
@@ -688,6 +716,7 @@ class Canvas(QGraphicsView):
             return
         if e.key() == Qt.Key_Escape:
             self.stop_placing()
+            self.cancel_drawing()
             self.clear_text_selection()
             self.scene().clearSelection()
             self.tool_done.emit()
@@ -741,6 +770,13 @@ class Canvas(QGraphicsView):
         sp = self.mapToScene(pos)
         under = self.itemAt(pos)
         m = QMenu(self)
+        cpage = None if isinstance(under, ObjItem) else self.page_at(sp)
+        com = self.comment_at(cpage, sp, False) if cpage else None
+        if com:
+            m.addAction(tr('Editar el texto del comentario…'), lambda: self.win.edit_comment(cpage.key, com))
+            m.addAction(tr('Borrar comentario'), lambda: self.doc.delete_comment(cpage.key, com["xref"]))
+            m.exec(e.globalPos())
+            return
         if isinstance(under, ObjItem) and self.obj(under.oid) and self.obj(under.oid)["kind"] == "imagen":
             self.scene().clearSelection()
             under.setSelected(True)
@@ -782,8 +818,20 @@ class Canvas(QGraphicsView):
         return S.word_at(self.page_words(page), self.unrotated(page, scene_pt))
 
     def note_at(self, page, scene_pt):
+        c = self.comment_at(page, scene_pt)
+        return c["text"] if c else ""
+
+    def page_comments(self, page):
+        key = (page.key, self.doc.version, self.doc.entry(page.key)["rot"])
+        if key not in self.comments_cache:
+            self.comments_cache[key] = self.doc.page_comments(page.key)
+        return self.comments_cache[key]
+
+    def comment_at(self, page, scene_pt, with_text=True):
+        """El comentario que hay en ese punto (el más pequeño si se tocan varios); con `with_text`, solo los que tienen texto."""
         u = self.unrotated(page, scene_pt)
-        return next((m["note"] for m in self.page_marks(page) if m["note"] and pymupdf.Rect(m["rect"]).contains(u)), "")
+        hits = [c for c in self.page_comments(page) if (c["text"] or not with_text) and pymupdf.Rect(c["rect"]).contains(u)]
+        return min(hits, key=lambda c: pymupdf.Rect(c["rect"]).get_area()) if hits else None
 
     def extend_text_selection(self, scene_pt):
         t = self.tsel
@@ -988,6 +1036,80 @@ class Canvas(QGraphicsView):
         o = self.doc.add(page.key, o)
         self.tool_done.emit()
         self.select(o["id"])
+
+    # ---------- comentarios: notas, dibujos y formas ----------
+    def note_here(self, page, sp):
+        text, ok = QInputDialog.getMultiLineText(self.win, tr('Nota'), tr('Escribe la nota. Se verá al pasar el ratón por el icono.'))
+        if ok and text.strip():
+            u = self.unrotated(page, sp)
+            self.doc.add_note(page.key, (u.x - 8, u.y - 8), text.strip())
+            self.tool_done.emit()
+
+    def draw_pen(self):
+        pen = QPen(QColor(self.win.s["c_color"]), self.win.s["c_grosor"], Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+        return pen
+
+    def start_drawing(self, page, sp):
+        local = page.mapFromScene(sp)
+        item = QGraphicsPathItem(page)
+        item.setPen(self.draw_pen())
+        item.setZValue(3)
+        self.drawing = dict(page=page, kind=self.tool, pts=[local], item=item)
+
+    def extend_drawing(self, sp):
+        d = self.drawing
+        local = d["page"].mapFromScene(sp)
+        r = d["page"].rect()
+        local.setX(min(max(local.x(), r.left()), r.right()))       # sin salirse de la página
+        local.setY(min(max(local.y(), r.top()), r.bottom()))
+        if d["kind"] == "dibujar":
+            d["pts"].append(local)
+        else:
+            d["pts"] = [d["pts"][0], local]
+        d["item"].setPath(self.shape_path(d["kind"], d["pts"]))
+
+    @staticmethod
+    def shape_path(kind, pts):
+        path = QPainterPath()
+        if len(pts) < 2:
+            return path
+        a, b = pts[0], pts[-1]
+        if kind == "dibujar":
+            path.moveTo(a)
+            for p in pts[1:]:
+                path.lineTo(p)
+        elif kind == "rect":
+            path.addRect(QRectF(a, b).normalized())
+        elif kind == "ovalo":
+            path.addEllipse(QRectF(a, b).normalized())
+        else:
+            path.moveTo(a)
+            path.lineTo(b)
+            if kind == "flecha":
+                import math
+                ang = math.atan2(b.y() - a.y(), b.x() - a.x())
+                for da in (2.6, -2.6):
+                    path.moveTo(b)
+                    path.lineTo(b + QPointF(math.cos(ang + da) * 10, math.sin(ang + da) * 10))
+        return path
+
+    def cancel_drawing(self):
+        d, self.drawing = self.drawing, None
+        if d and d["item"].scene() is not None:
+            self.scene().removeItem(d["item"])
+
+    def finish_drawing(self):
+        d = self.drawing
+        self.cancel_drawing()
+        if not d or len(d["pts"]) < 2:
+            return
+        pg = self.doc.page(d["page"].key)
+        pts = [pymupdf.Point(p.x(), p.y()) * pg.derotation_matrix for p in d["pts"]]
+        color, width = self.win.s["c_color"], float(self.win.s["c_grosor"])
+        if d["kind"] == "dibujar":
+            self.doc.add_ink(d["page"].key, [[(p.x, p.y) for p in pts]], color, width)
+        else:
+            self.doc.add_shape(d["page"].key, d["kind"], pts[0], pts[-1], color, width)
 
     # ---------- campos de formulario ----------
     def page_fields(self, page):
