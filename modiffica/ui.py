@@ -357,6 +357,30 @@ class Window(QMainWindow):
         self.b_tab.setVisible(bool(self.doc))
         self.b_tab_close.setVisible(bool(self.doc))
 
+    def bring_front(self, files=()):
+        """Otro intento de abrir Modiffica: se pone al frente esta ventana y, si traía un PDF, se abre aquí."""
+        if self.isMinimized():
+            self.setWindowState(self.windowState() & ~Qt.WindowMinimized)
+        self.show()
+        self.raise_()
+        self.activateWindow()
+        if core.WIN:
+            try:
+                import ctypes
+                ctypes.windll.user32.SetForegroundWindow(int(self.winId()))
+            except Exception:
+                pass
+        modal = QApplication.activeModalWidget()
+        if modal:                                # hay una ventana a medias (Preferencias, guardar…): primero esa
+            modal.raise_()
+            modal.activateWindow()
+            if files:
+                self.toast(tr('Modiffica ya está abierto. Cierra esta ventana y vuelve a abrir el PDF.'))
+            return
+        files = [f for f in files if os.path.isfile(f)]
+        if files and not (self.doc and self.doc.path and os.path.normcase(self.doc.path) == os.path.normcase(files[0])):
+            QTimer.singleShot(0, lambda: self.open_path(files[0]))
+
     def toast(self, text, *_):
         self.statusBar().showMessage(text, 8000)
 
@@ -881,6 +905,8 @@ class Window(QMainWindow):
         """Cierra Modiffica y abre otro programa (el instalador o la versión nueva)."""
         if self.doc:
             self.doc.dirty = False
+        if getattr(self, "unica", None):
+            self.unica.cerrar()                  # que la versión nueva no crea que este sigue abierto
         QProcess.startDetached(program, args, str(Path.home()))
         QApplication.instance().quit()
 
@@ -936,7 +962,19 @@ def main():
     qt_tr = QTranslator(app)                 # botones y ventanas propias de Qt (p. ej. elegir color) en el idioma elegido
     if qt_tr.load(f"qtbase_{idioma.LANG}", QLibraryInfo.path(QLibraryInfo.TranslationsPath)):
         app.installTranslator(qt_tr)
+    unica = None
+    try:
+        from . import unica as U
+        # Tras actualizar, el Modiffica viejo aún se está cerrando: la versión nueva no le pasa nada, abre su ventana.
+        if "--actualizado" not in sys.argv and U.avisar():
+            return 0                             # ya estaba abierto: se ha traído al frente (con el PDF, si venía uno)
+        unica = U.Servidor(app)
+    except Exception:                            # si algo falla aquí, mejor abrir otra ventana que no abrir ninguna
+        unica = None
     w = Window()
+    w.unica = unica
+    if unica:
+        unica.pedido.connect(w.bring_front)
     try:
         from .updater import Updater
         w.updater = Updater(w)
