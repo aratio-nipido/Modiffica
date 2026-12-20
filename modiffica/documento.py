@@ -8,7 +8,7 @@ Cómo se guarda el trabajo mientras se edita:
   hasta guardar; al guardar se escribe dentro del PDF.
 Todas las medidas están en puntos de la página sin girar, que es lo que usa PyMuPDF.
 """
-import copy, itertools, math, os, re, tempfile, time
+import copy, itertools, math, os, re, tempfile, time, warnings
 import pymupdf
 from PySide6.QtCore import QBuffer, QIODevice, QObject, Signal
 from PySide6.QtGui import QImage, QTransform
@@ -492,6 +492,92 @@ class Document(QObject):
         self.changed.emit("contenido")
         return n
 
+    # ---------- comentarios: notas, dibujos y formas ----------
+    def _annot_done(self, a, color, note=""):
+        a.set_colors(stroke=rgb(color))
+        if note:
+            a.set_info(content=note)
+        a.set_info(title=core.APP)
+        a.update()
+        self.version += 1
+        self.changed.emit("contenido")
+        return a.xref
+
+    def add_note(self, key, point, text, color="#F2C14E"):
+        """Nota adhesiva (el icono de bocadillo) en ese punto de la página sin girar. Se deshace con Ctrl+Z."""
+        self.begin(heavy=True)
+        a = self.page(key).add_text_annot(pymupdf.Point(point), text, icon="Comment")
+        return self._annot_done(a, color, text)
+
+    def add_ink(self, key, strokes, color="#D23C2D", width=2.0):
+        """Dibujo a mano: varias líneas de puntos (página sin girar)."""
+        strokes = [[tuple(p) for p in s] for s in strokes if len(s) > 1]
+        if not strokes:
+            return None
+        self.begin(heavy=True)
+        a = self.page(key).add_ink_annot(strokes)
+        a.set_border(width=width)
+        return self._annot_done(a, color)
+
+    def add_shape(self, key, kind, a_pt, b_pt, color="#D23C2D", width=2.0):
+        """Forma entre dos puntos (página sin girar): «rect», «ovalo», «linea» o «flecha»."""
+        page = self.page(key)
+        r = pymupdf.Rect(a_pt, b_pt)
+        r.normalize()
+        if kind in ("rect", "ovalo") and (r.width < 2 or r.height < 2) or abs(r.width) + abs(r.height) < 3:
+            return None
+        self.begin(heavy=True)
+        if kind == "rect":
+            a = page.add_rect_annot(r)
+        elif kind == "ovalo":
+            a = page.add_circle_annot(r)
+        else:
+            a = page.add_line_annot(pymupdf.Point(a_pt), pymupdf.Point(b_pt))
+            if kind == "flecha":
+                a.set_line_ends(pymupdf.PDF_ANNOT_LE_NONE, pymupdf.PDF_ANNOT_LE_OPEN_ARROW)
+        a.set_border(width=width)
+        return self._annot_done(a, color)
+
+    def comments(self):
+        """Todos los comentarios del PDF, en el orden de las páginas: dict(key, page, xref, kind, text, rect)."""
+        out = []
+        for i, e in enumerate(self.pages):
+            for c in self.page_comments(e["key"]):
+                out.append(dict(c, key=e["key"], page=i))
+        return out
+
+    def page_comments(self, key):
+        out = []
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")              # líneas y dibujos no tienen «Rect»: PyMuPDF avisa y usa sus bordes
+            for a in self.page(key).annots(types=COMMENT_TYPES):
+                kind = COMMENT_KINDS.get(a.type[0], "nota")
+                if kind == "linea" and a.type[0] == pymupdf.PDF_ANNOT_LINE and any(a.line_ends or ()):
+                    kind = "flecha"
+                out.append(dict(xref=a.xref, kind=kind, text=a.info.get("content", ""), rect=list(a.rect)))
+        return out
+
+    def set_comment(self, key, xref, text):
+        """Cambia el texto de un comentario. Se deshace con Ctrl+Z."""
+        self.begin(heavy=True)
+        for a in self.page(key).annots():
+            if a.xref == xref:
+                a.set_info(content=text)
+                a.update()
+                break
+        self.version += 1
+        self.changed.emit("contenido")
+
+    def delete_comment(self, key, xref):
+        self.begin(heavy=True)
+        page = self.page(key)
+        for a in list(page.annots()):
+            if a.xref == xref:
+                page.delete_annot(a)
+                break
+        self.version += 1
+        self.changed.emit("contenido")
+
     # ---------- formularios ----------
     def fields(self, key):
         """Campos de formulario de la página: dict(xref, rect, kind, name, value, options, multiline, readonly).
@@ -723,6 +809,13 @@ def image_png(pdf, xref, transform):
 
 # ---------- marcas de texto ----------
 MARK_TYPES = (pymupdf.PDF_ANNOT_HIGHLIGHT, pymupdf.PDF_ANNOT_UNDERLINE, pymupdf.PDF_ANNOT_STRIKE_OUT, pymupdf.PDF_ANNOT_SQUIGGLY)
+# Comentarios que se ven en la lista (todos los que se pueden poner con Modiffica y los habituales de otros programas).
+COMMENT_KINDS = {pymupdf.PDF_ANNOT_TEXT: "nota", pymupdf.PDF_ANNOT_FREE_TEXT: "texto", pymupdf.PDF_ANNOT_HIGHLIGHT: "resaltar",
+                 pymupdf.PDF_ANNOT_UNDERLINE: "subrayar", pymupdf.PDF_ANNOT_STRIKE_OUT: "tachar", pymupdf.PDF_ANNOT_SQUIGGLY: "subrayar",
+                 pymupdf.PDF_ANNOT_INK: "dibujo", pymupdf.PDF_ANNOT_SQUARE: "rect", pymupdf.PDF_ANNOT_CIRCLE: "ovalo",
+                 pymupdf.PDF_ANNOT_LINE: "linea", pymupdf.PDF_ANNOT_POLYGON: "rect", pymupdf.PDF_ANNOT_POLY_LINE: "linea",
+                 pymupdf.PDF_ANNOT_STAMP: "sello"}
+COMMENT_TYPES = tuple(COMMENT_KINDS)
 MARK_COLORS = {"resaltar": (1, .87, .25), "comentar": (1, .87, .25), "subrayar": (.1, .45, .85), "tachar": (.85, .15, .15)}
 
 

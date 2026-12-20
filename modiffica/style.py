@@ -79,6 +79,9 @@ ICONS = {
     "campos": '<rect x="3" y="5" width="18" height="5" rx="1"/><rect x="3" y="14" width="5" height="5" rx="1"/><path d="m4.5 16.5 1 1 2-2.5M11 16.5h9"/>',
     "si": '<path d="m5 12.5 4.5 4.5L19 7"/>', "no": '<path d="m6 6 12 12M18 6 6 18"/>',
     "punto": '<circle cx="12" cy="12" r="2.6" stroke-width="5.2"/>',
+    "lapiz": '<path d="M4 20c3-1 4-4 6-7s4-7 7-8 3 2 1 5-6 6-6 9 3 2 5 1"/>',
+    "rectangulo": '<rect x="4" y="6" width="16" height="12" rx="1"/>', "ovalo": '<ellipse cx="12" cy="12" rx="8.5" ry="6.5"/>',
+    "linea": '<path d="M5 19 19 5"/>', "flecha": '<path d="M5 19 19 5M10 5h9v9"/>',
     "goma": '<path d="M8 20 3.5 15.5a1.5 1.5 0 0 1 0-2.1L13 4l7 7-9 9z"/><path d="M8 20h12M8.5 8.5l7 7"/>',
 }
 # Marca propia de la familia TallerAdam (mismo fondo que Atrapa): la hoja modificada delante de la original,
@@ -267,6 +270,10 @@ QToolTip { background: %(panel)s; color: %(text)s; border: 1px solid %(line)s; }
 #sidelink { background: transparent; border: 1px solid transparent; text-align: left; padding: 8px 12px; border-radius: 8px; color: %(accent)s; }
 #sidelink:hover { background: %(hover)s; } #sidelink:focus { border-color: %(accent)s; }
 #pad { background: #FFFFFF; color: #586568; border: 1px solid %(line)s; border-radius: 8px; }
+#cswatch { border: 2px solid %(line)s; border-radius: 11px; padding: 0; }
+#cswatch:checked { border-color: %(text)s; } #cswatch:focus { border-color: %(accent)s; }
+#comments { background: %(field)s; border: 1px solid %(line)s; border-radius: 8px; }
+#comments::item { padding: 6px; border-bottom: 1px solid %(line)s; } #comments::item:selected { background: %(sel)s; color: %(text)s; }
 #welcomebar { background: %(panel)s; border-bottom: 1px solid %(line)s; }
 #hello { font-size: 15px; }
 #barsearch, #toolsearch { padding-left: 4px; }

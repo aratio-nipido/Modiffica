@@ -458,6 +458,7 @@ class Window(QMainWindow):
             doc.changed.connect(self.doc_changed)
         self.canvas.set_doc(doc)
         self.thumbs.fill(doc)
+        self.refresh_comments()
         self.page_count.setText(f"/ {len(doc.pages)}" if doc else "/ 0")
         self.update_title()
         self.update_buttons()
@@ -465,6 +466,8 @@ class Window(QMainWindow):
 
     def doc_changed(self, what):
         self.canvas.changed(what)
+        if what in ("paginas", "contenido"):
+            self.refresh_comments()
         if what == "paginas":
             self.thumbs.fill(self.doc)
             self.page_count.setText(f"/ {len(self.doc.pages)}")
@@ -479,7 +482,7 @@ class Window(QMainWindow):
         has = self.doc is not None
         for b in (self.b_save, self.b_image, self.b_rl, self.b_rr, self.b_del, *self.tools.values(), *self.panel_tools.values(),
                   *self.pn_pages, self.pn_organize, self.pn_image, self.pn_replace, self.pn_header, self.pn_watermark,
-                  *self.fill_tools.values(), *self.pn_marks, self.pn_sign, self.pn_initials):
+                  *self.fill_tools.values(), *self.pn_marks, self.pn_sign, self.pn_initials, *self.comment_tools.values()):
             b.setEnabled(has)
         self.b_undo.setEnabled(has and bool(self.doc.undo_stack))
         self.b_redo.setEnabled(has and bool(self.doc.redo_stack))
@@ -512,12 +515,19 @@ class Window(QMainWindow):
         self.canvas.tool = name
         self.canvas.hide_highlight()
         self.canvas.show_fields(name == "campos")
-        for k, b in (*self.tools.items(), *self.panel_tools.items(), *self.fill_tools.items()):
+        for k, b in (*self.tools.items(), *self.panel_tools.items(), *self.fill_tools.items(), *self.comment_tools.items()):
             b.setChecked(k == name)
         hints = {"texto": tr('Haz clic en la página donde quieras escribir.'),
                  "cambiar": tr('Haz clic en un texto o una imagen del PDF para cambiarlo.'),
                  "fecha": tr('Haz clic donde quieras poner la fecha de hoy.'),
-                 "campos": tr('Haz clic en un campo del formulario (los recuadros de color) para rellenarlo.')}
+                 "campos": tr('Haz clic en un campo del formulario (los recuadros de color) para rellenarlo.'),
+                 "nota": tr('Haz clic donde quieras poner la nota.'),
+                 "resaltar": tr('Arrastra sobre el texto para resaltarlo. Esc para terminar.'),
+                 "subrayar": tr('Arrastra sobre el texto para subrayarlo. Esc para terminar.'),
+                 "tachar": tr('Arrastra sobre el texto para tacharlo. Esc para terminar.'),
+                 "dibujar": tr('Arrastra para dibujar. Esc para terminar.'),
+                 "rect": tr('Arrastra para dibujar la forma. Esc para terminar.'), "ovalo": tr('Arrastra para dibujar la forma. Esc para terminar.'),
+                 "linea": tr('Arrastra para dibujar la forma. Esc para terminar.'), "flecha": tr('Arrastra para dibujar la forma. Esc para terminar.')}
         if name in hints and self.doc:
             self.statusBar().showMessage(hints[name], 6000)
         self.selection_changed(None if name != "cursor" else self.current_selection())
@@ -684,6 +694,65 @@ class Window(QMainWindow):
     def toggle_panel(self, mode):
         """Botón de la barrita: abre ese panel; si ya estaba abierto, lo oculta."""
         self.show_panel(not (self.panel.isVisible() and self.panel_mode == mode), mode)
+
+    # ---------- comentarios ----------
+    def open_comments(self):
+        self.show_panel(True, "comentar")
+        self.set_tool("cursor")
+        self.refresh_comments()
+
+    @staticmethod
+    def kind_name(kind):
+        return {"nota": tr('Nota'), "texto": tr('Texto'), "resaltar": tr('Resaltado'), "subrayar": tr('Subrayado'), "tachar": tr('Tachado'),
+                "dibujo": tr('Dibujo'), "rect": tr('Rectángulo'), "ovalo": tr('Óvalo'), "linea": tr('Línea'), "flecha": tr('Flecha'),
+                "sello": tr('Sello')}.get(kind, tr('Nota'))
+
+    KIND_ICONS = {"nota": "nota", "texto": "texto", "resaltar": "resaltar", "subrayar": "subrayar", "tachar": "tachar",
+                  "dibujo": "lapiz", "rect": "rectangulo", "ovalo": "ovalo", "linea": "linea", "flecha": "flecha", "sello": "marca"}
+
+    def refresh_comments(self):
+        """La lista «Comentarios de este PDF» del panel."""
+        lst = self.c_list
+        lst.clear()
+        if not self.doc:
+            return
+        dim = self.colors["dim"] if hasattr(self, "colors") else "#888"
+        for c in self.doc.comments():
+            title = trf('Página {0} · {1}', c["page"] + 1, self.kind_name(c["kind"]))
+            it = QListWidgetItem(style.icon(self.KIND_ICONS.get(c["kind"], "nota"), dim), title + ("\n" + c["text"] if c["text"] else ""))
+            it.setData(Qt.UserRole, c)
+            it.setToolTip(c["text"] or title)
+            lst.addItem(it)
+        if not lst.count():
+            it = QListWidgetItem(tr('Aún no hay comentarios. Elige una herramienta de arriba.'))
+            it.setFlags(Qt.NoItemFlags)
+            lst.addItem(it)
+
+    def go_to_comment(self, it):
+        c = it.data(Qt.UserRole)
+        if c:
+            self.canvas.go_to(c["page"])
+
+    def edit_comment_item(self, it):
+        c = it.data(Qt.UserRole)
+        if c:
+            self.edit_comment(c["key"], c)
+
+    def edit_comment(self, key, c):
+        text, ok = QInputDialog.getMultiLineText(self, tr('Comentario'), tr('Texto del comentario:'), c["text"])
+        if ok and text != c["text"]:
+            self.doc.set_comment(key, c["xref"], text.strip())
+
+    def comment_list_menu(self, pos):
+        it = self.c_list.itemAt(pos)
+        c = it.data(Qt.UserRole) if it else None
+        if not c:
+            return
+        m = QMenu(self)
+        m.addAction(tr('Ir a la página'), lambda: self.canvas.go_to(c["page"]))
+        m.addAction(tr('Editar el texto del comentario…'), lambda: self.edit_comment(c["key"], c))
+        m.addAction(tr('Borrar comentario'), lambda: self.doc.delete_comment(c["key"], c["xref"]))
+        m.exec(self.c_list.viewport().mapToGlobal(pos))
 
     # ---------- rellenar y firmar ----------
     def open_fill(self):

@@ -18,6 +18,8 @@ DEFAULTS = {
     "tema": "oscuro", "accent": "mango", "idioma": "auto", "updates": True, "skip_version": "",
     "recientes": [], "destacados": [], "carpetas": [], "carpeta": "", "zoom": "ancho", "panel": True, "bienvenida": True,
     "fuente": "Arial", "tamano": 14, "color": "#000000", "negrita": False, "cursiva": False, "alinear": 0,
+    # Comentarios: color y grosor de dibujos y formas
+    "c_color": "#D23C2D", "c_grosor": 2,
     # Preferencias
     "letra": "normal", "al_abrir": "inicio", "miniaturas": True, "guardar_recientes": True, "carpeta_fija": "", "copia": False,
     # Aviso «Más programas de Adam» (familia.py)
@@ -27,7 +29,7 @@ ZOOMS = ("ancho", "pagina", "50", "75", "100", "125", "150", "200")
 CHOICES = {"tema": ("claro", "oscuro", "sistema"), "idioma": tuple(k for k, _n in idioma.LANGS), "alinear": (0, 1, 2),
            "letra": ("pequena", "normal", "grande"), "al_abrir": ("inicio", "ultimo"), "zoom": ZOOMS}
 KEEP = ("recientes", "destacados", "carpetas", "carpeta", "skip_version", "familia_visto", "familia_fecha")   # lo que no borra «Restablecer»
-LIMITS = {"tamano": (4, 200), "familia_fecha": (0, 2 ** 40)}
+LIMITS = {"tamano": (4, 200), "c_grosor": (1, 12), "familia_fecha": (0, 2 ** 40)}
 
 
 def clean(saved):
@@ -40,7 +42,7 @@ def clean(saved):
             continue
         if isinstance(v, list) and not all(isinstance(x, str) for x in v):
             continue
-        if k == "color" and not re.fullmatch(r"#[0-9a-fA-F]{6}", v):
+        if k in ("color", "c_color") and not re.fullmatch(r"#[0-9a-fA-F]{6}", v):
             continue
         out[k] = v
     return out
