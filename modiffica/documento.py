@@ -8,7 +8,7 @@ Cómo se guarda el trabajo mientras se edita:
   hasta guardar; al guardar se escribe dentro del PDF.
 Todas las medidas están en puntos de la página sin girar, que es lo que usa PyMuPDF.
 """
-import copy, itertools, os, tempfile
+import copy, itertools, os, re, tempfile
 import pymupdf
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QImage
@@ -43,6 +43,25 @@ def put_text(page, rect, o):
     name, file = core.font_file(o["font"], o["bold"], o["italic"])
     return page.insert_textbox(rect, o["text"], fontsize=o["size"], fontname=name, fontfile=file,
                                color=rgb(o["color"]), rotate=o["rot"], align=o["align"])
+
+
+def fix_spaces(pdf):
+    """En Arial (y otras de Windows) el espacio y el espacio duro son la misma letra, y PyMuPDF anota los espacios
+    como espacios duros: al copiar o buscar en el PDF, «con Modiffica» no se encontraba. Se anotan como espacios."""
+    done = set()
+    for page in pdf:
+        for xref, _ext, kind, _base, name, _enc in page.get_fonts():
+            if xref in done or kind != "Type0" or not name.startswith("M"):    # solo las fuentes que pone Modiffica
+                continue
+            done.add(xref)
+            ref = pdf.xref_get_key(xref, "ToUnicode")
+            if ref[0] != "xref":
+                continue
+            tu = int(ref[1].split()[0])
+            data = pdf.xref_stream(tu)
+            fixed = re.sub(rb"<00[aA]0>", b"<0020>", data)
+            if fixed != data:
+                pdf.update_stream(tu, fixed)
 
 
 def put_image(page, rect, o):
@@ -323,6 +342,7 @@ class Document(QObject):
                             put_text(page, pymupdf.Rect(o2["rect"]) + (0, 0, 2, 2), o2)
                 else:
                     put_image(page, r, o)
+        fix_spaces(out)
         try:
             out.subset_fonts()
         except Exception:
