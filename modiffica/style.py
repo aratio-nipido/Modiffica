@@ -48,6 +48,7 @@ ICONS = {
     "izquierda": '<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>', "centro": '<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>',
     "imprimir": '<path d="M7 9V4h10v5"/><rect x="3" y="9" width="18" height="8" rx="1.5"/><path d="M7 14h10v6H7z"/>',
     "encabezado": '<path d="M6 3h12v18H6z"/><path d="M9 6.5h6M9 17.5h6" stroke-width="2.4"/><path d="M9 10.5h6M9 13.5h4" opacity=".5"/>',
+    "marca": '<path d="M6 3h12v18H6z"/><path d="m9 16 6-8" stroke-width="2.4" opacity=".6"/>',
     "menu": '<path d="M4 7h16M4 12h16M4 17h16"/>',
     "inicio": '<path d="M4 11 12 4l8 7"/><path d="M6 9.5V20h4.5v-5.5h3V20H18V9.5"/>',
     "reloj": '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',

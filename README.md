@@ -8,7 +8,7 @@ Editor de PDF gratuito para Windows 10/11, de la familia **TallerAdam** (como [A
 - cambia los textos que ya trae el PDF;
 - inserta imágenes, muévelas y cámbiales el tamaño;
 - gira, borra y reordena páginas;
-- pon encabezado y pie de página (con número de página, total y fecha);
+- pon encabezado y pie de página (con número de página, total y fecha) y marcas de agua;
 - deshaz/rehaz, guarda e imprime.
 
 Antes de abrir nada, la pantalla de inicio (al estilo de Acrobat) muestra los PDF recientes, los destacados
@@ -30,7 +30,7 @@ pip install --no-deps pymupdf==2.3
 python Modiffica.pyw
 ```
 
-- `modiffica/` es el código (Python + PySide6). `documento.py` guarda el PDF y sus cambios; `lienzo.py` es la zona de las páginas; `ui.py` la ventana; `inicio.py` la pantalla de inicio, el Menú y Combinar; `panel.py` el panel «Editar» de la derecha.
+- `modiffica/` es el código (Python + PySide6). `documento.py` guarda el PDF y sus cambios; `lienzo.py` es la zona de las páginas; `ui.py` la ventana; `inicio.py` la pantalla de inicio, el Menú y Combinar; `panel.py` el panel «Editar» de la derecha; `encabezado.py` y `marca.py` sus ventanas.
 - `instalador/` y `.github/workflows/compilar.yml` crean el instalador en GitHub Actions (Windows).
 - `herramientas/probar.py` prueba lo esencial (abrir, editar, guardar) sin abrir ventanas; GitHub Actions lo pasa antes de crear el instalador.
 - `herramientas/hacer_paquete.py` crea `Modiffica-actualizacion.zip` (actualización pequeña, solo código).

@@ -8,7 +8,7 @@ Cómo se guarda el trabajo mientras se edita:
   hasta guardar; al guardar se escribe dentro del PDF.
 Todas las medidas están en puntos de la página sin girar, que es lo que usa PyMuPDF.
 """
-import copy, itertools, os, re, tempfile, time
+import copy, itertools, math, os, re, tempfile, time
 import pymupdf
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QImage
@@ -391,15 +391,44 @@ class Document(QObject):
 
     def preview_header_footer(self, key, hf, scale):
         """Imagen de una página con el encabezado y el pie puestos, sin cambiar nada del documento."""
+        return self._preview(key, scale, lambda page: stamp(page, hf, self.index(key) + 1, len(self.pages), time.strftime("%d/%m/%Y")))
+
+    def _preview(self, key, scale, draw):
         e = self.entry(key)
         tmp = pymupdf.open()
         tmp.insert_pdf(self.src, from_page=e["src"], to_page=e["src"])
         page = tmp[0]
         page.set_rotation(e["rot"])
-        stamp(page, hf, self.index(key) + 1, len(self.pages), time.strftime("%d/%m/%Y"))
+        draw(page)
         img = render_page(page, scale)
         tmp.close()
         return img
+
+    # ---------- marca de agua ----------
+    def add_watermark(self, wm):
+        """Pone la marca de agua en las páginas first..last (contadas como se ven). Se deshace con Ctrl+Z.
+        Devuelve cuántas páginas se han tocado."""
+        if not wm["text"].strip():
+            return 0
+        total = len(self.pages)
+        first, last = max(1, wm.get("first", 1)), min(total, wm.get("last", total))
+        if first > last:
+            return 0
+        self.begin(heavy=True)
+        pdf, w, h = watermark_pdf(wm)
+        for i in range(first - 1, last):
+            put_watermark(self.page(self.pages[i]["key"]), pdf, w, h, wm["angle"])
+        pdf.close()
+        self.version += 1
+        self.changed.emit("paginas")
+        return last - first + 1
+
+    def preview_watermark(self, key, wm, scale):
+        def draw(page):
+            if wm["text"].strip():
+                pdf, w, h = watermark_pdf(wm)
+                put_watermark(page, pdf, w, h, wm["angle"])
+        return self._preview(key, scale, draw)
 
     # ---------- guardar ----------
     def build(self):
@@ -475,6 +504,34 @@ def stamp(page, hf, num, total, today):
                  bold=hf.get("bold", False), italic=False, rot=page.rotation, align="lcr".index(slot[1]))
         if put_text(page, u, o) < 0:                     # no cabe: se deja más sitio para que no se pierda
             put_text(page, u + (0, -line, 0, line), o)
+
+
+# ---------- marca de agua ----------
+def watermark_pdf(wm):
+    """Un PDF de una página con solo el texto de la marca de agua, ya transparente. Devuelve (pdf, ancho, alto)."""
+    name, file = core.font_file(wm["font"], wm.get("bold", False), False)
+    font = pymupdf.Font(fontfile=file) if file else pymupdf.Font(name)
+    w = font.text_length(wm["text"], fontsize=wm["size"]) + 4
+    h = wm["size"] * 1.25
+    pdf = pymupdf.open()
+    page = pdf.new_page(width=w, height=h)
+    page.insert_text((2, wm["size"] * .95), wm["text"], fontsize=wm["size"], fontname=name, fontfile=file,
+                     color=rgb(wm["color"]), fill_opacity=wm["opacity"])
+    return pdf, w, h
+
+
+def put_watermark(page, pdf, w, h, angle):
+    """Pone la marca en el centro de la página tal como se ve (aunque esté girada), inclinada `angle` grados.
+    Si no cabe, se encoge lo justo."""
+    a = math.radians(angle)
+    bw = abs(w * math.cos(a)) + abs(h * math.sin(a))      # caja que ocupa ya inclinada
+    bh = abs(w * math.sin(a)) + abs(h * math.cos(a))
+    pw, ph = page.rect.width, page.rect.height
+    f = min(1, pw * .95 / bw, ph * .95 / bh)
+    bw, bh = bw * f, bh * f
+    box = pymupdf.Rect((pw - bw) / 2, (ph - bh) / 2, (pw + bw) / 2, (ph + bh) / 2) * page.derotation_matrix
+    box.normalize()
+    page.show_pdf_page(box, pdf, 0, rotate=angle + page.rotation, overlay=True)
 
 
 # ---------- crear PDF nuevos ----------
