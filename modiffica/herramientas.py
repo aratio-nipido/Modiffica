@@ -100,8 +100,8 @@ def tools():
 class Tile(QPushButton):
     """Una herramienta en la pantalla «Todas las herramientas»: icono, nombre, explicación y «Abrir»."""
 
-    def __init__(self, tool, slot):
-        super().__init__()
+    def __init__(self, tool, slot, parent=None):
+        super().__init__(parent)
         self.tool = tool
         self.setObjectName("tooltile")
         self.setCursor(Qt.PointingHandCursor)
@@ -190,7 +190,7 @@ class ToolsPage(QWidget):
         sc.setWidget(body)
         v.addWidget(sc, 1)
         self.scroll = sc
-        self.tiles = [Tile(t, self.use) for t in tools()]
+        self.tiles = [Tile(t, self.use, self.grid_box) for t in tools()]   # con su padre: si no, al mostrarse serían ventanitas sueltas
         self.cols = 0
         self.filter()
 

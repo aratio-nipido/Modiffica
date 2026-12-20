@@ -308,9 +308,9 @@ class Window(QMainWindow):
         self.panel, rail = panel.build_panel(self)
         body.addWidget(self.panel)
         body.addWidget(rail)
+        v.addLayout(body, 1)                     # antes de mostrar nada: un widget suelto que se muestra es una ventana aparte
         self.show_panel(self.s["panel"])
         self.thumbs.setVisible(self.s["miniaturas"])
-        v.addLayout(body, 1)
         return page
 
     def build_props(self):
