@@ -914,6 +914,30 @@ app.processEvents()
 check(w.doc is not None and w.doc.path == str(out), "y el PDF se abre en la ventana que ya estaba abierta")
 w.unica.cerrar()
 check(not segundo(), "al reiniciar tras actualizar, la versión nueva sí abre su ventana")
+# Miniaturas: solo las de alrededor de lo que se ve; las lejanas se sueltan
+import time  # noqa: E402
+largo = pymupdf.open()
+for i in range(150):
+    largo.new_page(width=595 if i % 7 else 842, height=842 if i % 7 else 595).insert_text((72, 72), f"Página {i + 1}")
+w.set_doc(D.Document(largo.tobytes()))
+w.thumbs.show()
+
+
+def esperar(seg):
+    fin = time.time() + seg
+    while time.time() < fin:
+        app.processEvents()
+
+
+hecha = lambda i: w.thumbs.item(i).data(Qt.UserRole + 1) is not None   # noqa: E731
+esperar(1.5)
+alto_antes = w.thumbs.visualItemRect(w.thumbs.item(7)).height()
+check(hecha(0) and not hecha(149), "solo se hacen las miniaturas que se ven")
+check(alto_antes < w.thumbs.visualItemRect(w.thumbs.item(8)).height(), "las páginas apaisadas tienen su tamaño antes de hacerse")
+w.thumbs.scrollToItem(w.thumbs.item(149))
+esperar(1.5)
+check(hecha(149) and not hecha(0), "al bajar se hacen las de abajo y se sueltan las de arriba")
+w.set_doc(None)
 # Deshacer: las copias del PDF van a un archivo temporal, no a la memoria, y se borran cuando ya no hacen falta
 sdoc = D.Document(src.tobytes())
 sk = sdoc.pages[0]["key"]

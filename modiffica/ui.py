@@ -2,7 +2,7 @@
 import os, shutil, sys
 from pathlib import Path
 import pymupdf
-from PySide6.QtCore import QBuffer, QIODevice, QProcess, QRect, QSize, Qt, QTimer
+from PySide6.QtCore import QBuffer, QIODevice, QPoint, QProcess, QRect, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QGuiApplication, QImage, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QColorDialog, QComboBox, QDialog, QFileDialog, QFrame,
                                QHBoxLayout, QInputDialog, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
@@ -28,9 +28,7 @@ class ThumbDelegate(QStyledItemDelegate):
     """Miniatura centrada con su número debajo."""
 
     def sizeHint(self, opt, index):
-        img = index.data(Qt.UserRole + 1)
-        h = img.height() if isinstance(img, QImage) and not img.isNull() else int(THUMB_W * 1.35)
-        return QSize(THUMB_W + 24, h + 34)
+        return QSize(THUMB_W + 24, thumb_size(index).height() + 34)
 
     def paint(self, p, opt, index):
         p.save()
@@ -42,10 +40,8 @@ class ThumbDelegate(QStyledItemDelegate):
             p.setBrush(c)
             p.drawRoundedRect(r.adjusted(4, 2, -4, -2), 8, 8)
         img = index.data(Qt.UserRole + 1)
-        w = THUMB_W
-        h = img.height() if isinstance(img, QImage) and not img.isNull() else int(THUMB_W * 1.35)
-        if isinstance(img, QImage) and not img.isNull():
-            w = img.width()
+        size = thumb_size(index)
+        w, h = size.width(), size.height()
         box = QRect(r.center().x() - w // 2, r.top() + 8, w, h)
         p.fillRect(box.translated(1, 2), QColor(0, 0, 0, 50))
         p.fillRect(box, Qt.white)
@@ -56,7 +52,20 @@ class ThumbDelegate(QStyledItemDelegate):
         p.restore()
 
 
+def thumb_size(index):
+    """Tamaño de la miniatura: el de su imagen o, si aún no está hecha (o se soltó), el que tendrá."""
+    img = index.data(Qt.UserRole + 1)
+    if isinstance(img, QImage) and not img.isNull():
+        return img.size()
+    size = index.data(Qt.UserRole + 3)
+    return size if isinstance(size, QSize) else QSize(THUMB_W, int(THUMB_W * 1.35))
+
+
 class Thumbs(QListWidget):
+    """Miniaturas de las páginas. Solo se hacen las que se ven y las de alrededor; las lejanas se sueltan para no
+    gastar memoria (con 1000 páginas eran unos 100 MB)."""
+    NEAR, KEEP = 8, 40          # filas alrededor de lo que se ve: las que se hacen y las que se guardan
+
     def __init__(self, win):
         super().__init__()
         self.win = win
@@ -85,6 +94,10 @@ class Thumbs(QListWidget):
             for e in doc.pages:
                 it = QListWidgetItem()
                 it.setData(Qt.UserRole, e["key"])
+                page = self.win.canvas.items.get(e["key"])
+                if page is not None:               # el tamaño que tendrá, para que la lista no salte al hacerla
+                    r = page.rect()
+                    it.setData(Qt.UserRole + 3, QSize(THUMB_W, max(1, round(r.height() * THUMB_W / max(1, r.width())))))
                 it.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsDragEnabled)
                 self.addItem(it)
         self.blockSignals(False)
@@ -107,14 +120,30 @@ class Thumbs(QListWidget):
             self.item(i).setData(Qt.UserRole + 2, None)
         self.timer.start()
 
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.timer.start()
+
+    def visible_rows(self):
+        """Primera y última fila que se ven (o -1, -1 si no hay ninguna)."""
+        n = self.count()
+        if not n:
+            return -1, -1
+        view = self.viewport().rect()
+        first = self.indexAt(view.topLeft() + QPoint(THUMB_W // 2, 2)).row()
+        last = self.indexAt(view.bottomLeft() + QPoint(THUMB_W // 2, -2)).row()
+        return max(0, first), (last if last >= 0 else n - 1)
+
     def render_some(self):
         doc = self.win.doc
-        if not doc:
+        if not doc or not self.isVisible():
             return
-        view = self.viewport().rect()
-        done = 0
-        order = sorted(range(self.count()), key=lambda i: not self.visualItemRect(self.item(i)).intersects(view))
-        for i in order:
+        first, last = self.visible_rows()
+        if first < 0:
+            return
+        n, done = self.count(), 0
+        near = list(range(first, last + 1)) + [i for d in range(1, self.NEAR + 1) for i in (last + d, first - d) if 0 <= i < n]
+        for i in near:
             it = self.item(i)
             key = it.data(Qt.UserRole)
             try:
@@ -124,12 +153,21 @@ class Thumbs(QListWidget):
             sig = (doc.version, e["rot"], tuple(tuple((k, v) for k, v in o.items() if k != "data") for o in doc.objects(key)))
             if it.data(Qt.UserRole + 2) == sig:
                 continue
-            it.setData(Qt.UserRole + 1, self.win.thumb_image(key))
+            img = self.win.thumb_image(key)
+            it.setData(Qt.UserRole + 3, img.size())
+            it.setData(Qt.UserRole + 1, img)
             it.setData(Qt.UserRole + 2, sig)
             done += 1
             if done >= 6:
                 self.timer.start(1)
                 return
+        lo, hi = first - self.KEEP, last + self.KEEP      # las lejanas se sueltan; se rehacen al volver a verlas
+        for i in range(n):
+            if not lo <= i <= hi:
+                it = self.item(i)
+                if it.data(Qt.UserRole + 1) is not None:
+                    it.setData(Qt.UserRole + 1, None)
+                    it.setData(Qt.UserRole + 2, None)
 
     def menu(self, pos):
         if not self.itemAt(pos):
