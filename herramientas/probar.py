@@ -132,4 +132,29 @@ dlg.fields["fc"].setText("[página]")
 dlg.update_preview()
 check(dlg.value()["texts"]["fc"] == "[página]" and dlg.preview.pixmap() and not dlg.preview.pixmap().isNull(),
       "ventana de encabezado con vista previa")
+
+# Marca de agua
+wdoc = D.Document(D.combine_pdfs([str(out), str(out)]))        # 4 páginas, alguna girada
+wm = dict(text="NO COPIAR ñ", font="Arial", size=60.0, color="#c00000", bold=True, opacity=.3, angle=45, first=1, last=3)
+check(wdoc.add_watermark(wm) == 3, "poner una marca de agua")
+res = wdoc.build()
+ok = "NO COPIAR" not in res[3].get_text()
+for i in range(3):
+    pg = res[i]
+    words = [pymupdf.Rect(w_[:4]) * pg.rotation_matrix for w_ in pg.get_text("words") if w_[4] in ("NO", "COPIAR", "ñ")]
+    box = words[0]
+    for r_ in words[1:]:
+        box |= r_
+    c = box.tl + (box.br - box.tl) * .5
+    ok = ok and "NO COPIAR ñ" in pg.get_text() and abs(c.x - pg.rect.width / 2) < 20 and abs(c.y - pg.rect.height / 2) < 20
+check(ok, "la marca de agua queda en el centro (también en páginas giradas)")
+check(wdoc.undo() and "NO COPIAR" not in "".join(p.get_text() for p in wdoc.build()), "deshacer la marca de agua")
+from modiffica import marca  # noqa: E402
+w.set_doc(wdoc)
+mdlg = marca.WatermarkDialog(w)
+mdlg.update_preview()
+check(mdlg.ok.isEnabled() and not mdlg.preview.pixmap().isNull(), "ventana de marca de agua con vista previa")
+mdlg.text.setText("  ")
+mdlg.update_preview()
+check(not mdlg.ok.isEnabled(), "sin texto no se puede aplicar la marca")
 print("Todo bien.")

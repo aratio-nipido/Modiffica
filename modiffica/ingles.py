@@ -113,4 +113,15 @@ TEXTOS = {
     "Encabezado y pie añadidos en {0} páginas. Puedes quitarlos con Ctrl+Z.": "Header and footer added to {0} pages. You can remove them with Ctrl+Z.",
     "Encabezado y pie añadidos. Puedes quitarlos con Ctrl+Z.": "Header and footer added. You can remove them with Ctrl+Z.",
     "Añade un texto arriba o abajo de cada página, por ejemplo el número de página": "Adds a text at the top or bottom of every page, such as the page number",
+    # Marca de agua
+    "Marca de agua": "Watermark", "CONFIDENCIAL": "CONFIDENTIAL", "Escribe el texto de la marca": "Type the watermark text",
+    "Diagonal hacia arriba": "Diagonal, going up", "Horizontal": "Horizontal", "Diagonal hacia abajo": "Diagonal, going down",
+    "Vertical": "Vertical", "Opacidad": "Opacity", "(menos es más transparente)": "(lower is more transparent)",
+    "Inclinación": "Angle",
+    "Se pone encima de lo que ya hay en la página y queda fija en el PDF. Ctrl+Z la quita.":
+        "It goes on top of what is already on the page and stays fixed in the PDF. Ctrl+Z removes it.",
+    "Marca de agua puesta en {0} páginas. Puedes quitarla con Ctrl+Z.": "Watermark added to {0} pages. You can remove it with Ctrl+Z.",
+    "Marca de agua puesta. Puedes quitarla con Ctrl+Z.": "Watermark added. You can remove it with Ctrl+Z.",
+    "Pone un texto grande y transparente en el centro de las páginas, como «CONFIDENCIAL»":
+        "Puts a large, transparent text in the middle of the pages, such as \"CONFIDENTIAL\"",
 }

@@ -52,6 +52,8 @@ def build_panel(win):
     win.pn_image = item("imagen", tr('Imagen'), win.insert_image, key="I", tip=tr('Insertar una imagen'))
     win.pn_header = item("encabezado", tr('Encabezado y pie de página'), win.header_footer,
                          tip=tr('Añade un texto arriba o abajo de cada página, por ejemplo el número de página'))
+    win.pn_watermark = item("marca", tr('Marca de agua'), win.watermark,
+                            tip=tr('Pone un texto grande y transparente en el centro de las páginas, como «CONFIDENCIAL»'))
     v.addSpacing(12)
     v.addWidget(section(tr('Otras opciones')))
     item("combinar", tr('Combinar archivos'), win.combine)
