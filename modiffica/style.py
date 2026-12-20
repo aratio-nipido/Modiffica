@@ -46,6 +46,14 @@ ICONS = {
     "sol": '<circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/>',
     "luna": '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5"/>',
     "izquierda": '<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>', "centro": '<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>',
+    "menu": '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    "inicio": '<path d="M4 11 12 4l8 7"/><path d="M6 9.5V20h4.5v-5.5h3V20H18V9.5"/>',
+    "reloj": '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    "estrella": '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"/>',
+    "carpeta": '<path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>',
+    "equipo": '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>',
+    "combinar": '<path d="M5 3h7l3 3v8H5z"/><path d="M9 14v4h10V10l-3-3h-1"/>',
+    "organizar": '<rect x="4" y="4" width="6.5" height="7" rx="1"/><rect x="13.5" y="4" width="6.5" height="7" rx="1"/><rect x="4" y="14" width="6.5" height="7" rx="1"/><path d="M14 17.5h6M17 14.5v6"/>',
     "derecha": '<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>', "subir": '<path d="M12 15V4M7 9l5-5 5 5M5 20h14"/>',
 }
 # Marca propia de la familia TallerAdam (mismo fondo que Atrapa): una hoja con un lápiz que la modifica.
@@ -187,6 +195,31 @@ QToolTip { background: %(panel)s; color: %(text)s; border: 1px solid %(line)s; }
 #thumbs::item:hover { background: %(hover)s; }
 #pagebox { max-width: 46px; padding: 4px 6px; }
 #welcome { background: %(bg)s; }
+#top { background: %(side)s; border-bottom: 1px solid %(line)s; }
+#top QToolButton { background: transparent; border: 1px solid transparent; border-radius: 8px; padding: 5px 8px; font-size: 13px; }
+#top QToolButton:hover { background: %(hover)s; }
+#top QToolButton:checked { background: %(sel)s; }
+#top QToolButton:focus { border-color: %(accent)s; }
+#top QToolButton[label="true"] { padding: 5px 10px; }
+#top QToolButton#create { border: 1px solid %(line)s; }
+#top QToolButton#doctab { border-radius: 8px 0 0 8px; padding-right: 6px; font-weight: 600; }
+#top QToolButton#tabclose { border-radius: 0 8px 8px 0; padding: 5px 4px; margin-left: -6px; }
+#top QToolButton#main { background: %(accent)s; color: %(onaccent)s; }
+#top QToolButton#main:hover { background: %(accenth)s; }
+#homeside { background: %(side)s; border-right: 1px solid %(line)s; }
+#homenav { background: transparent; border: 1px solid transparent; text-align: left; padding: 8px 12px; border-radius: 8px; }
+#homenav:hover { background: %(hover)s; } #homenav:checked { background: %(sel)s; font-weight: 600; }
+#homenav:focus { border-color: %(accent)s; }
+#sidehead { font-weight: 700; padding: 4px 12px; }
+#sidelink { background: transparent; border: 1px solid transparent; text-align: left; padding: 8px 12px; border-radius: 8px; color: %(accent)s; }
+#sidelink:hover { background: %(hover)s; } #sidelink:focus { border-color: %(accent)s; }
+#toolcard { background: %(panel)s; border: 1px solid %(line)s; border-radius: 12px; text-align: left; padding: 0; }
+#toolcard:hover { background: %(hover)s; border-color: %(accent)s; } #toolcard:focus { border-color: %(accent)s; }
+#files { border-radius: 10px; }
+#files::item { padding: 6px 4px; }
+#emptylist { background: %(panel)s; border: 2px dashed %(line)s; border-radius: 12px; padding: 30px; }
+#combine { background: %(panel)s; border: 1px solid %(line)s; border-radius: 10px; padding: 4px; }
+#combine::item { padding: 7px; border-radius: 6px; } #combine::item:selected { background: %(sel)s; }
 #drop { border: 2px dashed %(line)s; border-radius: 16px; background: %(panel)s; }
 #recent { background: transparent; border: 1px solid transparent; text-align: left; padding: 8px 12px; border-radius: 8px; }
 #recent:hover { background: %(hover)s; } #recent:focus { border-color: %(accent)s; }

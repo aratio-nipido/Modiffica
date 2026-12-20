@@ -16,7 +16,7 @@ DATA.mkdir(parents=True, exist_ok=True)
 
 DEFAULTS = {
     "tema": "oscuro", "accent": "mango", "idioma": "auto", "updates": True, "skip_version": "",
-    "recientes": [], "carpeta": "", "zoom": "ancho",
+    "recientes": [], "destacados": [], "carpetas": [], "carpeta": "", "zoom": "ancho",
     "fuente": "Arial", "tamano": 14, "color": "#000000", "negrita": False, "cursiva": False, "alinear": 0,
 }
 CHOICES = {"tema": ("claro", "oscuro"), "idioma": tuple(k for k, _n in idioma.LANGS), "alinear": (0, 1, 2)}
@@ -59,7 +59,7 @@ class Settings(dict):
 
     def add_recent(self, path):
         rec = [p for p in self["recientes"] if os.path.normcase(p) != os.path.normcase(path)]
-        self.put("recientes", [path, *rec][:8])
+        self.put("recientes", [path, *rec][:30])
 
 
 # ---------- fuentes ----------
