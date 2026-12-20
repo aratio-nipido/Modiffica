@@ -190,6 +190,8 @@ class Window(QMainWindow):
         b.setCheckable(check)
         b.clicked.connect(lambda *_: slot())
         self.icons.append((b, name))
+        if hasattr(self, "colors"):              # creado después de aplicar el tema (p. ej. el menú del texto elegido)
+            b.setIcon(style.icon(name, self.colors["text"]))
         return b
 
     def build_editor(self):
@@ -491,6 +493,7 @@ class Window(QMainWindow):
     # ---------- herramientas ----------
     def set_tool(self, name):
         self.canvas.finish_edit()
+        self.canvas.clear_text_selection()
         self.canvas.tool = name
         self.canvas.hide_highlight()
         for k, b in (*self.tools.items(), *self.panel_tools.items()):
@@ -812,6 +815,7 @@ class Window(QMainWindow):
                 ("Ctrl+P", tr('Imprimir')), ("Ctrl+W", tr('Cerrar el PDF')), ("Ctrl+N", tr('PDF en blanco')),
                 ("Ctrl+Z", tr('Deshacer')), ("Ctrl+Y", tr('Rehacer')), ("T", tr('Añadir texto')), ("E", tr('Cambiar texto')),
                 ("I", tr('Insertar una imagen')), ("Supr", tr('Borrar el elemento seleccionado')), ("Esc", tr('Seleccionar y mover')),
+                ("Ctrl+C", tr('Copiar el texto elegido del PDF')), ("Ctrl+A", tr('Elegir todo el texto de la página')),
                 ("Ctrl++ / Ctrl+-", tr('Acercar / alejar')), ("Ctrl+0", tr('Ajustar al ancho')), ("Ctrl+K", tr('Preferencias')),
                 ("Ctrl+Q", tr('Salir de la aplicación'))]
         native = lambda k: QKeySequence(k).toString(QKeySequence.NativeText) if "/" not in k and k != "Supr" else k

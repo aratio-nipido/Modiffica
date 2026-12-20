@@ -59,6 +59,16 @@ ICONS = {
     "combinar": '<path d="M5 3h7l3 3v8H5z"/><path d="M9 14v4h10V10l-3-3h-1"/>',
     "organizar": '<rect x="4" y="4" width="6.5" height="7" rx="1"/><rect x="13.5" y="4" width="6.5" height="7" rx="1"/><rect x="4" y="14" width="6.5" height="7" rx="1"/><path d="M14 17.5h6M17 14.5v6"/>',
     "derecha": '<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>', "subir": '<path d="M12 15V4M7 9l5-5 5 5M5 20h14"/>',
+    # Menú del texto seleccionado
+    "nota": '<path d="M4 5h16v11H10l-5 4v-4H4z"/><path d="M8 9h8M8 12h5"/>',
+    "resaltar": '<path d="m14 4 6 6-7 7H9v-4z"/><path d="m9 17-3 3H3" /><path d="M13 21h8" stroke-width="3" opacity=".55"/>',
+    "subrayar": '<path d="M7 4v6a5 5 0 0 0 10 0V4"/><path d="M5 20h14"/>',
+    "tachar": '<path d="M16.5 7C15.6 5.4 14 4.5 12 4.5c-2.5 0-4.3 1.4-4.3 3.3 0 1.4.8 2.4 2.6 3"/><path d="M4 12h16"/>'
+              '<path d="M14.5 13.5c1.3.6 2 1.6 2 2.8 0 1.9-1.9 3.2-4.4 3.2-2.1 0-3.7-.9-4.4-2.4"/>',
+    "negrita": '<path d="M7 4h6a4 4 0 0 1 0 8H7z"/><path d="M7 12h7a4 4 0 0 1 0 8H7z"/>',
+    "cursiva": '<path d="M10 4h8M6 20h8M14 4l-4 16"/>',
+    "copiar": '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
+    "goma": '<path d="M8 20 3.5 15.5a1.5 1.5 0 0 1 0-2.1L13 4l7 7-9 9z"/><path d="M8 20h12M8.5 8.5l7 7"/>',
 }
 # Marca propia de la familia TallerAdam (mismo fondo que Atrapa): la hoja modificada delante de la original,
 # con la esquina doblada y un cursor de texto en naranja.
@@ -146,6 +156,11 @@ QToolButton::menu-indicator, QPushButton::menu-indicator { image: none; }
 #tab { background: transparent; border: none; border-bottom: 2px solid transparent; border-radius: 0; color: %(dim)s; padding: 9px 2px; margin-right: 18px; font-weight: 600; }
 #tab:hover { color: %(text)s; } #tab:checked { color: %(text)s; border-bottom-color: %(accent)s; } #tab:focus { color: %(accent)s; }
 #popup { background: %(panel)s; border: 1px solid %(line)s; border-radius: 14px; }
+#textmenu { background: %(panel)s; border: 1px solid %(line)s; border-radius: 10px; }
+#textmenu QToolButton { background: transparent; border: 1px solid transparent; border-radius: 7px; padding: 6px; font-size: 13px; font-weight: 400; }
+#textmenu QToolButton[label="true"] { padding: 6px 10px; text-align: left; }
+#textmenu QToolButton:hover { background: %(hover)s; } #textmenu QToolButton:focus { border-color: %(accent)s; }
+#textmenu #sep { background: %(line)s; }
 #tag { background: %(sel)s; border-radius: 5px; padding: 2px 8px; font-size: 12px; font-weight: 600; }
 #setnav { background: transparent; border: 1px solid transparent; text-align: left; padding: 9px 12px; border-radius: 9px; color: %(dim)s; font-weight: 600; }
 #setnav:hover { background: %(hover)s; } #setnav:checked { background: %(sel)s; color: %(text)s; } #setnav:focus { border-color: %(accent)s; }

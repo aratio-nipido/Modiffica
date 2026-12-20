@@ -167,6 +167,87 @@ check(mdlg.ok.isEnabled() and not mdlg.preview.pixmap().isNull(), "ventana de ma
 mdlg.text.setText("  ")
 mdlg.update_preview()
 check(not mdlg.ok.isEnabled(), "sin texto no se puede aplicar la marca")
+
+# Elegir texto del PDF con el ratón y su menú (resaltar, subrayar, tachar, comentar, negrita, copiar, editar)
+from PySide6.QtCore import QPointF, Qt  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+tsrc = pymupdf.open()
+for rot in (0, 90):
+    p = tsrc.new_page()
+    for j in range(4):
+        p.insert_text((72, 100 + j * 16), f"Linea numero {j} del texto", fontsize=12)
+    p.set_rotation(rot)
+w.set_doc(D.Document(tsrc.tobytes()))
+w.resize(1200, 900)
+w.show()
+cv = w.canvas
+
+
+def at(i, x, y):
+    """Punto de la ventana del PDF que corresponde a (x, y) de la página i sin girar."""
+    key = w.doc.pages[i]["key"]
+    pt = pymupdf.Point(x, y) * w.doc.page(key).rotation_matrix
+    return cv.mapFromScene(cv.items[key].mapToScene(QPointF(pt.x, pt.y)))
+
+
+def drag(i, a, b):
+    pa, pb = at(i, *a), at(i, *b)
+    QTest.mousePress(cv.viewport(), Qt.LeftButton, Qt.NoModifier, pa)
+    for t in range(1, 6):
+        QTest.mouseMove(cv.viewport(), pa + (pb - pa) * t / 5)
+    QTest.mouseRelease(cv.viewport(), Qt.LeftButton, Qt.NoModifier, pb)
+    if cv.text_menu:
+        cv.text_menu.hide()
+
+
+ok = True
+for i in (0, 1):                                    # también en una página girada
+    cv.go_to(i)
+    app.processEvents()
+    drag(i, (80, 96), (130, 112))
+    ok = ok and cv.selected_text() == "Linea numero 0 del texto\nLinea numero" and cv.text_menu.isVisible() is False
+check(ok, "elegir texto del PDF arrastrando (también en páginas giradas)", repr(cv.selected_text()))
+cv.copy_selection()
+check(QApplication.clipboard().text() == "Linea numero 0 del texto\nLinea numero", "copiar el texto elegido")
+k1 = w.doc.pages[1]["key"]
+cv.mark_selection("resaltar")
+m = w.doc.marks(k1)
+check(len(m) == 1 and m[0]["rect"][0] >= 70 and cv.tsel is None, "resaltar el texto elegido", m)
+QTest.mouseClick(cv.viewport(), Qt.LeftButton, Qt.NoModifier, at(1, 80, 112))
+check(cv.tsel is None, "un clic sin arrastrar no elige texto")
+QTest.mouseDClick(cv.viewport(), Qt.LeftButton, Qt.NoModifier, at(1, 80, 128))
+cv.text_menu.hide()
+check(cv.selected_text() == "Linea", "doble clic elige una palabra")
+cv.mark_selection("subrayar")
+drag(1, (80, 144), (200, 144))
+cv.mark_selection("tachar")
+QTest.mouseDClick(cv.viewport(), Qt.LeftButton, Qt.NoModifier, at(1, 80, 96))
+cv.text_menu.hide()
+check(len(cv.selection_marks()) == 1, "el menú sabe que el texto está resaltado")
+cv.unmark_selection()
+types = sorted(a.type[1] for a in w.doc.build()[1].annots())
+check(types == ["StrikeOut", "Underline"], "subrayar, tachar y quitar el resaltado", types)
+w.doc.mark(k1, [[72, 87, 150, 104]], "comentar", "Revisar esto")
+check(cv.note_at(cv.items[k1], cv.mapToScene(at(1, 80, 96))) == "Revisar esto", "comentario sobre el texto")
+check(w.doc.undo() and len(w.doc.marks(k1)) == 2, "deshacer una marca")
+cv.go_to(0)
+app.processEvents()
+k0 = w.doc.pages[0]["key"]
+drag(0, (80, 112), (80, 128))
+cv.style_selection("bold")
+objs = w.doc.objects(k0)
+check([(o["text"], o["bold"]) for o in objs] == [("Linea numero 1 del texto", True), ("Linea numero 2 del texto", True)]
+      and "Linea numero 1" not in w.doc.page(k0).get_text(), "negrita en las líneas elegidas", objs)
+check(w.doc.undo() and not w.doc.objects(k0), "deshacer la negrita en un paso")
+QTest.mouseDClick(cv.viewport(), Qt.LeftButton, Qt.NoModifier, at(0, 80, 144))
+cv.text_menu.hide()
+cv.edit_selection()
+check(cv.editing and cv.editing["o"]["text"] == "Linea numero 3 del texto", "editar el texto elegido")
+cv.editing["editor"].setPlainText("Linea cambiada")
+cv.finish_edit()
+check("Linea cambiada" in w.doc.build()[0].get_text(), "el texto editado se guarda")
+w.hide()
+
 # Preferencias
 from modiffica import core, preferencias, ingles  # noqa: E402
 check(core.clean({"tema": "rosa", "zoom": "33", "letra": "grande", "al_abrir": "ultimo", "copia": "si"}) == {"letra": "grande", "al_abrir": "ultimo"},

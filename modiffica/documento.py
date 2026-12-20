@@ -347,6 +347,22 @@ class Document(QObject):
     def take_line(self, key, line):
         """Quita una línea que trae el PDF y la convierte en un texto añadido, para poder cambiarla."""
         self.begin(heavy=True)
+        return self._take_line(key, line)
+
+    def take_lines(self, key, lines, **style):
+        """Como take_line con varias líneas a la vez (un solo paso de deshacer), y les cambia el estilo (negrita…)."""
+        if not lines:
+            return []
+        self.begin(heavy=True)
+        out = []
+        for line in lines:
+            o = self._take_line(key, line)
+            if style:
+                self.update(o["id"], record=False, **style)
+            out.append(o)
+        return out
+
+    def _take_line(self, key, line):
         page = self.page(key)
         r = pymupdf.Rect(line["rect"])
         shrink = (0, r.height * .15, 0, -r.height * .15) if line["rot"] in (0, 180) else (r.width * .15, 0, -r.width * .15, 0)
@@ -370,6 +386,61 @@ class Document(QObject):
         o["rect"] = rect
         fit_text(o)
         return self.add(key, o, record=False)
+
+    # ---------- palabras, marcas y comentarios ----------
+    def words(self, key):
+        """Palabras que trae la página, en orden de lectura: dict(rect, text, line), `line` = (bloque, línea)."""
+        return [dict(rect=list(w[:4]), text=w[4], line=(w[5], w[6]))
+                for w in self.page(key).get_text("words") if w[4].strip()]
+
+    def mark(self, key, rects, kind, note=""):
+        """Resalta, subraya o tacha (kind) esas zonas de la página; `note` es un comentario que se ve al pasar el ratón.
+        Las zonas van en medidas de la página sin girar. Se deshace con Ctrl+Z."""
+        rects = [pymupdf.Rect(r) for r in rects if not pymupdf.Rect(r).is_empty]
+        if not rects:
+            return None
+        self.begin(heavy=True)
+        page = self.page(key)
+        quads = [r.quad for r in rects]
+        add = {"resaltar": page.add_highlight_annot, "comentar": page.add_highlight_annot,
+               "subrayar": page.add_underline_annot, "tachar": page.add_strikeout_annot}[kind]
+        a = add(quads)
+        a.set_colors(stroke=MARK_COLORS[kind])
+        if note:
+            a.set_info(content=note, title=core.APP)
+        a.update()
+        self.version += 1
+        self.changed.emit("contenido")
+        return a.xref
+
+    def marks(self, key):
+        """Marcas de texto que hay en la página: dict(xref, rect, note)."""
+        out = []
+        for a in self.page(key).annots(types=MARK_TYPES):
+            v = a.vertices or []
+            if not v:
+                continue
+            r = pymupdf.Rect(v[0], v[0])
+            for pt in v[1:]:
+                r |= pymupdf.Point(pt)
+            out.append(dict(xref=a.xref, rect=list(r), note=a.info.get("content", "")))
+        return out
+
+    def unmark(self, key, xrefs):
+        """Quita esas marcas (resaltados, subrayados, tachados y comentarios). Se deshace con Ctrl+Z."""
+        xrefs = set(xrefs)
+        if not xrefs:
+            return 0
+        self.begin(heavy=True)
+        page = self.page(key)
+        n = 0
+        for a in list(page.annots(types=MARK_TYPES)):
+            if a.xref in xrefs:
+                page.delete_annot(a)
+                n += 1
+        self.version += 1
+        self.changed.emit("contenido")
+        return n
 
     # ---------- encabezado y pie de página ----------
     def add_header_footer(self, hf):
@@ -472,6 +543,11 @@ class Document(QObject):
             raise
         self.path, self.dirty = path, False
         self.changed.emit("estado")
+
+
+# ---------- marcas de texto ----------
+MARK_TYPES = (pymupdf.PDF_ANNOT_HIGHLIGHT, pymupdf.PDF_ANNOT_UNDERLINE, pymupdf.PDF_ANNOT_STRIKE_OUT, pymupdf.PDF_ANNOT_SQUIGGLY)
+MARK_COLORS = {"resaltar": (1, .87, .25), "comentar": (1, .87, .25), "subrayar": (.1, .45, .85), "tachar": (.85, .15, .15)}
 
 
 # ---------- encabezado y pie de página ----------
