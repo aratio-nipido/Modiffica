@@ -19,9 +19,11 @@ app = QApplication([])
 from modiffica import documento as D, ui  # noqa: E402  (después de crear la aplicación)
 
 
-def check(ok, what):
+def check(ok, what, detail=""):
     print(("OK   " if ok else "FALLO") + " " + what)
     if not ok:
+        if detail:
+            print("     " + str(detail))
         sys.exit(1)
 
 
@@ -56,7 +58,9 @@ out = Path(os.environ["MODIFFICA_DATA"]) / "prueba.pdf"
 doc.save(str(out))
 res = pymupdf.open(str(out))
 text = "".join(p.get_text() for p in res)
-check(res.page_count == 2 and res[0].rotation == 90 and "Cambiada con Modiffica €" in text, "guardar el PDF")
+check(res.page_count == 2 and res[0].rotation == 90, "guardar el PDF", (res.page_count, res[0].rotation))
+check("Cambiada con Modiffica €" in text, "el texto cambiado se guarda y se puede copiar",
+      ascii(text) + " | fuentes: " + ascii([f for p in res for f in p.get_fonts()]))
 check(len(res[0].get_images()) == 1, "la imagen se guarda")
 
 w = ui.Window()
