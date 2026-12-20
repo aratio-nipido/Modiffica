@@ -60,11 +60,13 @@ ICONS = {
     "organizar": '<rect x="4" y="4" width="6.5" height="7" rx="1"/><rect x="13.5" y="4" width="6.5" height="7" rx="1"/><rect x="4" y="14" width="6.5" height="7" rx="1"/><path d="M14 17.5h6M17 14.5v6"/>',
     "derecha": '<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>', "subir": '<path d="M12 15V4M7 9l5-5 5 5M5 20h14"/>',
 }
-# Marca propia de la familia TallerAdam (mismo fondo que Atrapa): una hoja con un lápiz que la modifica.
+# Marca propia de la familia TallerAdam (mismo fondo que Atrapa): la hoja modificada delante de la original,
+# con la esquina doblada y un cursor de texto en naranja.
 LOGO = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#12352F"/>'
-        '<path d="M17 12h19l11 11v29H17z" fill="#EEF2F0"/><path d="M36 12v11h11" fill="#C9D3D0"/>'
-        '<path d="M23 31h14M23 38h9" stroke="#9AA9A5" stroke-width="3" stroke-linecap="round"/>'
-        '<path d="M33 50l2-8 15-15 6 6-15 15z" fill="#E9A23B" stroke="#12352F" stroke-width="2.5" stroke-linejoin="round"/></svg>')
+        '<path d="M14 14h18l10 10v28H14z" fill="#2B5A52" transform="rotate(-12 32 34)"/>'
+        '<path d="M22 13h18l10 10v30H22z" fill="#EEF2F0"/><path d="M40 13v10h10z" fill="#E9A23B"/>'
+        '<path d="M28 30h15M28 37h8" stroke="#9AA9A5" stroke-width="3" stroke-linecap="round"/>'
+        '<path d="M40 33v9M37.5 33h5M37.5 42h5" stroke="#E9A23B" stroke-width="2.4" stroke-linecap="round"/></svg>')
 
 
 def pix(svg, size):
