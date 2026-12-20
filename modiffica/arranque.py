@@ -1,6 +1,6 @@
 """Animación corta del logo al arrancar (≈2,5 s): el cursor escribe en la hoja y luego cambia lo escrito.
-Sale encima de la ventana cuando esta ya está abierta: no retrasa el arranque, y un clic la quita al momento."""
-from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QVariantAnimation
+Sale antes de que se abra la ventana, y un clic se la salta."""
+from PySide6.QtCore import QEasingCurve, QEventLoop, QPointF, QRectF, Qt, QTimer, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QWidget
 from . import core
@@ -30,32 +30,69 @@ def page(x, y, w, h, fold):
 
 
 class Splash(QWidget):
+    """Sale antes que la ventana. Al llegar al final se queda quieta y avisa con «ready»; mientras tanto se prepara
+    la ventana y, cuando ya se ve, finish() hace el desvanecido encima de ella."""
+    ready = Signal()
+
     def __init__(self, parent=None):
         super().__init__(parent, Qt.SplashScreen | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_DeleteOnClose)
-        self.setAttribute(Qt.WA_ShowWithoutActivating)       # el teclado sigue en la ventana de Modiffica
+        self.setAttribute(Qt.WA_ShowWithoutActivating)       # el teclado es para la ventana de Modiffica
         self.setFixedSize(280, 280)
-        self.t = 0.0
+        self.t, self.held = 0.0, False
         self.anim = QVariantAnimation(self, startValue=0.0, endValue=float(TOTAL), duration=TOTAL)
         self.anim.setEasingCurve(QEasingCurve.Linear)
         self.anim.valueChanged.connect(self.step)
         self.anim.finished.connect(self.close)
 
-    def start(self, over=None):
-        """Se centra sobre «over» (la ventana) o sobre la pantalla, y empieza a moverse."""
-        area = over.frameGeometry() if over is not None and over.isVisible() else self.screen().availableGeometry()
-        self.move(area.center() - self.rect().center())
+    def start(self):
+        """Se centra en la pantalla y empieza a moverse."""
+        self.move(self.screen().availableGeometry().center() - self.rect().center())
         self.show()
         self.raise_()
         self.anim.start()
 
+    def hold(self):
+        if not self.held:
+            self.held = True
+            self.anim.pause()
+            self.ready.emit()
+
+    def finish(self):
+        """La ventana ya está abierta: el logo se desvanece."""
+        self.held = True
+        if self.anim.state() == QVariantAnimation.Paused:
+            self.anim.resume()
+        elif self.anim.state() != QVariantAnimation.Running:
+            self.close()
+
     def step(self, t):
         self.t = t
         self.update()
+        if t >= OUT:
+            self.hold()
 
     def mousePressEvent(self, _e):
-        self.close()
+        """Un clic se salta la animación."""
+        if not self.held:
+            self.anim.setCurrentTime(OUT)
+
+
+def play():
+    """Muestra la animación y espera a que llegue al final (o a que se la salten con un clic).
+    Devuelve la ventanita, que sigue a la vista hasta que se llama a finish(); None si no se ha podido mostrar."""
+    try:
+        sp = Splash()
+        loop = QEventLoop()
+        sp.ready.connect(loop.quit)
+        QTimer.singleShot(TOTAL + 2000, loop.quit)           # por si acaso: nunca se queda esperando
+        sp.start()
+        loop.exec()
+        return sp
+    except Exception:                                        # la animación nunca debe impedir que se abra el programa
+        return None
+
 
     def paintEvent(self, _e):
         t = self.t

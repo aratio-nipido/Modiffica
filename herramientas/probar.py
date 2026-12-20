@@ -245,18 +245,22 @@ pd.close()
 # Animación del logo al arrancar
 from PySide6.QtCore import QEventLoop, QTimer  # noqa: E402
 from modiffica import arranque  # noqa: E402
-sp = arranque.Splash()
-sp.start(w)
+w.hide()
+t0 = __import__("time").monotonic()
+sp = arranque.play()
+check(sp is not None and sp.isVisible() and not w.isVisible() and arranque.OUT / 1000 - .2 < __import__("time").monotonic() - t0 < 4,
+      "la animación del logo sale antes que la ventana y espera a terminar")
 mid = QImage(sp.size(), QImage.Format_ARGB32)
-sp.step(900.0)
 sp.render(mid)
-check(sp.isVisible() and mid.pixelColor(140, 140) != QColor(0, 0, 0, 0), "la animación del logo se ve al arrancar")
+check(mid.pixelColor(140, 140) != QColor(0, 0, 0, 0), "la animación se ve")
 gone = QEventLoop()
 sp.destroyed.connect(gone.quit)
-QTimer.singleShot(5000, gone.quit)
+QTimer.singleShot(3000, gone.quit)
 t0 = __import__("time").monotonic()
+w.show()
+sp.finish()
 gone.exec()
-check(__import__("time").monotonic() - t0 < 4, "la animación termina sola y se cierra en menos de 4 s")
+check(__import__("time").monotonic() - t0 < 2, "al abrirse la ventana, la animación se desvanece y se cierra")
 # Aviso «Más programas de Adam»
 from modiffica import familia  # noqa: E402
 w.show()

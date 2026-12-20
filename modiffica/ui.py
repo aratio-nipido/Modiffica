@@ -936,6 +936,8 @@ def main():
     qt_tr = QTranslator(app)                 # botones y ventanas propias de Qt (p. ej. elegir color) en el idioma elegido
     if qt_tr.load(f"qtbase_{idioma.LANG}", QLibraryInfo.path(QLibraryInfo.TranslationsPath)):
         app.installTranslator(qt_tr)
+    from . import arranque
+    splash = arranque.play()                 # el logo sale antes que la ventana
     w = Window()
     try:
         from .updater import Updater
@@ -944,17 +946,13 @@ def main():
     except Exception:
         w.updater = None
     w.show()
+    if splash is not None:
+        splash.finish()                      # y se desvanece encima de ella
     try:
-        from .arranque import Splash
-        w.splash = Splash()
-        w.splash.start(w)
-    except Exception:                        # la animación nunca debe impedir que se abra el programa
-        w.splash = None
-    try:
-        from . import arranque, familia
+        from . import familia
         w.uso = familia.contar_uso(w)
         if familia.toca(w.s):                # cuando ya ha terminado la animación del logo
-            QTimer.singleShot(arranque.TOTAL + 400, lambda: familia.mostrar(w))
+            QTimer.singleShot(arranque.TOTAL - arranque.OUT + 400, lambda: familia.mostrar(w))
     except Exception:                        # el aviso tampoco
         pass
     files = [a for a in sys.argv[1:] if a.lower().endswith(".pdf") and os.path.isfile(a)]

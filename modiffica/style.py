@@ -40,7 +40,7 @@ ICONS = {
     "rehacer": '<path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>',
     "menos": '<path d="M5 12h14"/>', "mas": '<path d="M12 5v14M5 12h14"/>',
     "ancho": '<path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/>',
-    "ajustes": '<path d="M4 7h10m4 0h2M4 17h2m4 0h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+    "ajustes": '<path d="M10.1 5.1 10.4 2.8 13.6 2.8 13.9 5.1 15.6 5.7 17.4 4.4 19.6 6.6 18.3 8.4 18.9 10.1 21.2 10.4 21.2 13.6 18.9 13.9 18.3 15.6 19.6 17.4 17.4 19.6 15.6 18.3 13.9 18.9 13.6 21.2 10.4 21.2 10.1 18.9 8.4 18.3 6.6 19.6 4.4 17.4 5.7 15.6 5.1 13.9 2.8 13.6 2.8 10.4 5.1 10.1 5.7 8.4 4.4 6.6 6.6 4.4 8.4 5.7z"/><circle cx="12" cy="12" r="3"/>',   # engranaje
     "pagina": '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>',
     "color": '<path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11"/>',
     "cerrar": '<path d="m6 6 12 12M18 6 6 18"/>', "info": '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.01"/>',
@@ -67,6 +67,12 @@ LOGO = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width
         '<path d="M22 13h18l10 10v30H22z" fill="#EEF2F0"/><path d="M40 13v10h10z" fill="#E9A23B"/>'
         '<path d="M28 30h15M28 37h8" stroke="#9AA9A5" stroke-width="3" stroke-linecap="round"/>'
         '<path d="M40 33v9M37.5 33h5M37.5 42h5" stroke="#E9A23B" stroke-width="2.4" stroke-linecap="round"/></svg>')
+# Versión para tamaños pequeños (barra de título, barra de tareas): fondo más claro, hoja más grande y sin la hoja de atrás,
+# para que se distinga sobre barras oscuras.
+LOGO_SMALL = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#1F6B5C"/>'
+              '<path d="M14 6h26l12 12v40H14z" fill="#FFFFFF"/><path d="M40 6v12h12z" fill="#F0A53A"/>'
+              '<path d="M21 30h20M21 41h9" stroke="#7F918D" stroke-width="5" stroke-linecap="round"/>'
+              '<path d="M40 34h8M44 34v15M40 49h8" stroke="#E9A23B" stroke-width="4.5" stroke-linecap="round"/></svg>')
 
 
 def pix(svg, size):
@@ -98,8 +104,8 @@ def icon(name, color="#EEF2F0", on=None):
 
 def logo():
     i = QIcon()
-    for s in (16, 32, 48, 64, 128, 256):
-        i.addPixmap(pix(LOGO, s))
+    for s in (16, 20, 24, 32, 48, 64, 128, 256):
+        i.addPixmap(pix(LOGO_SMALL if s <= 32 else LOGO, s))
     return i
 
 
