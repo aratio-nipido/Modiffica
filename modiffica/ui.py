@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QColorDialog, QC
                                QHBoxLayout, QInputDialog, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
                                QMenu, QMessageBox, QSpinBox, QStackedWidget, QStyle, QStyledItemDelegate, QToolButton,
                                QVBoxLayout, QWidget)
-from . import core, documento as D, encabezado, herramientas, idioma, inicio, marca, panel, style
+from . import core, documento as D, encabezado, herramientas, idioma, inicio, marca, panel, relleno, style
 from .idioma import tr, trf
 from .lienzo import Canvas
 from .piezas import label
@@ -265,6 +265,7 @@ class Window(QMainWindow):
         self.canvas.say.connect(lambda t: self.statusBar().showMessage(t, 5000))
         body.addWidget(self.thumbs)
         body.addWidget(self.canvas, 1)
+        self.panel_mode = "editar"
         self.panel, rail = panel.build_panel(self)
         body.addWidget(self.panel)
         body.addWidget(rail)
@@ -477,7 +478,8 @@ class Window(QMainWindow):
     def update_buttons(self):
         has = self.doc is not None
         for b in (self.b_save, self.b_image, self.b_rl, self.b_rr, self.b_del, *self.tools.values(), *self.panel_tools.values(),
-                  *self.pn_pages, self.pn_organize, self.pn_image, self.pn_replace, self.pn_header, self.pn_watermark):
+                  *self.pn_pages, self.pn_organize, self.pn_image, self.pn_replace, self.pn_header, self.pn_watermark,
+                  *self.fill_tools.values(), *self.pn_marks, self.pn_sign, self.pn_initials):
             b.setEnabled(has)
         self.b_undo.setEnabled(has and bool(self.doc.undo_stack))
         self.b_redo.setEnabled(has and bool(self.doc.redo_stack))
@@ -505,12 +507,17 @@ class Window(QMainWindow):
         self.canvas.finish_edit()
         self.canvas.clear_text_selection()
         self.canvas.replace_next = False
+        if name != "colocar":
+            self.canvas.stop_placing()
         self.canvas.tool = name
         self.canvas.hide_highlight()
-        for k, b in (*self.tools.items(), *self.panel_tools.items()):
+        self.canvas.show_fields(name == "campos")
+        for k, b in (*self.tools.items(), *self.panel_tools.items(), *self.fill_tools.items()):
             b.setChecked(k == name)
         hints = {"texto": tr('Haz clic en la página donde quieras escribir.'),
-                 "cambiar": tr('Haz clic en un texto o una imagen del PDF para cambiarlo.')}
+                 "cambiar": tr('Haz clic en un texto o una imagen del PDF para cambiarlo.'),
+                 "fecha": tr('Haz clic donde quieras poner la fecha de hoy.'),
+                 "campos": tr('Haz clic en un campo del formulario (los recuadros de color) para rellenarlo.')}
         if name in hints and self.doc:
             self.statusBar().showMessage(hints[name], 6000)
         self.selection_changed(None if name != "cursor" else self.current_selection())
@@ -636,29 +643,106 @@ class Window(QMainWindow):
         if key is None:
             return
         page = self.canvas.items[key]
-        pg = self.doc.page(key)
         pw, ph = page.rect().width(), page.rect().height()
         w = min(img.width() * .75, pw * .5)
         h = w * img.height() / max(1, img.width())
         if h > ph * .6:
             h = ph * .6
             w = h * img.width() / max(1, img.height())
-        # En el centro de lo que se ve de esa página.
-        view = self.canvas.mapToScene(self.canvas.viewport().rect()).boundingRect()
-        vis = page.mapRectFromScene(view).intersected(page.rect())
-        cx, cy = (vis.center().x(), vis.center().y()) if not vis.isEmpty() else (pw / 2, ph / 2)
-        d = pymupdf.Rect(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
-        u = d * pg.derotation_matrix
-        o = self.doc.add(key, dict(kind="imagen", data=data, rect=[u.x0, u.y0, u.x1, u.y1], rot=self.doc.entry(key)["rot"]))
+        o = self.add_image_at(key, data, w, h)
         self.set_tool("cursor")
         self.canvas.select(o["id"])
 
+    def add_image_at(self, key, data, w, h, center=None):
+        """Pone una imagen de w × h puntos en la página, derecha tal como se ve. Sin `center`, en el centro de lo que se ve."""
+        page = self.canvas.items[key]
+        pg = self.doc.page(key)
+        pw, ph = page.rect().width(), page.rect().height()
+        if center is None:
+            view = self.canvas.mapToScene(self.canvas.viewport().rect()).boundingRect()
+            vis = page.mapRectFromScene(view).intersected(page.rect())
+            center = (vis.center().x(), vis.center().y()) if not vis.isEmpty() else (pw / 2, ph / 2)
+        cx = min(max(center[0], w / 2), pw - w / 2) if w < pw else pw / 2       # que no se salga de la página
+        cy = min(max(center[1], h / 2), ph - h / 2) if h < ph else ph / 2
+        d = pymupdf.Rect(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+        u = d * pg.derotation_matrix
+        u.normalize()
+        return self.doc.add(key, dict(kind="imagen", data=data, rect=[u.x0, u.y0, u.x1, u.y1], rot=self.doc.entry(key)["rot"]))
+
     # ---------- panel Editar ----------
-    def show_panel(self, on):
+    def show_panel(self, on, mode=None):
+        """Muestra u oculta el panel de la derecha; `mode` elige cuál («editar», «rellenar»…)."""
+        if mode:
+            self.panel_mode = mode
+            self.panel_stack.setCurrentIndex(panel.MODES.index(mode))
         self.panel.setVisible(on)
-        self.b_panel.setChecked(on)
+        for m, b in self.rail.items():
+            b.setChecked(on and m == self.panel_mode)
         if on != self.s["panel"]:
             self.s.put("panel", on)
+
+    def toggle_panel(self, mode):
+        """Botón de la barrita: abre ese panel; si ya estaba abierto, lo oculta."""
+        self.show_panel(not (self.panel.isVisible() and self.panel_mode == mode), mode)
+
+    # ---------- rellenar y firmar ----------
+    def open_fill(self):
+        """Abre el panel «Rellenar y firmar»; si el PDF es un formulario, ya listo para rellenar sus campos."""
+        self.show_panel(True, "rellenar")
+        if self.doc and self.doc.has_fields():
+            self.set_tool("campos")
+
+    def fill_fields(self):
+        if not self.doc:
+            return
+        self.show_panel(True, "rellenar")
+        if not self.doc.has_fields():
+            self.set_tool("texto")
+            self.toast(tr('Este PDF no tiene campos de formulario: haz clic donde quieras escribir.'))
+            return
+        self.set_tool("campos")
+
+    def put_mark(self, kind):
+        """Marca ✓, ✗ o ● del color del texto nuevo: se pone donde se haga clic."""
+        if not self.doc:
+            return
+        data = relleno.png(relleno.mark_image(kind, self.s["color"]))
+        size = max(8.0, float(self.s["tamano"]))
+        self.set_tool("colocar")
+        self.canvas.start_placing(data, size, size, tr('Haz clic donde quieras poner la marca. Esc para cancelar.'))
+
+    def sign(self, kind="firma", new=False):
+        """Pone la firma (o las iniciales) guardada donde se haga clic. Si no hay ninguna, o con `new`, primero se crea."""
+        if not self.doc:
+            return
+        self.canvas.finish_edit()
+        data = None if new else relleno.saved(kind)
+        if data is None:
+            dlg = relleno.SignatureDialog(self, kind)
+            if dlg.exec() != QDialog.Accepted:
+                return
+            data, w, h = dlg.result()
+        else:
+            img = QImage.fromData(data)
+            w, h = img.width(), img.height()
+        width = 54.0 if kind == "iniciales" else 150.0          # puntos: 1,9 cm y 5,3 cm
+        height = width * h / max(1, w)
+        if height > width * .6 and kind != "iniciales":         # firmas muy altas: que no ocupen media página
+            height = width * .6
+            width = height * w / max(1, h)
+        self.set_tool("colocar")
+        self.canvas.start_placing(data, width, height, tr('Haz clic donde quieras poner la firma. Luego puedes moverla o cambiar su tamaño.')
+                                  if kind == "firma" else tr('Haz clic donde quieras poner las iniciales.'))
+
+    def forget_signatures(self):
+        box = QMessageBox(QMessageBox.Question, core.APP, tr('¿Borrar la firma y las iniciales guardadas? Las que ya están puestas en tus PDF no cambian.'), parent=self)
+        yes = box.addButton(tr('Borrar'), QMessageBox.AcceptRole)
+        box.addButton(tr('Cancelar'), QMessageBox.RejectRole)
+        box.exec()
+        if box.clickedButton() is yes:
+            relleno.forget("firma")
+            relleno.forget("iniciales")
+            self.toast(tr('Firma e iniciales borradas.'))
 
     def header_footer(self):
         if not self.doc:

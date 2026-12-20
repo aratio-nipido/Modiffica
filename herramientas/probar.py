@@ -381,6 +381,109 @@ for f_ in sorted((Path(__file__).resolve().parent.parent / "modiffica").glob("*.
 check(not sin, "todos los textos tienen su traducción al inglés", "\n     ".join(sin))
 w.hide()
 
+# Rellenar y firmar
+from modiffica import relleno  # noqa: E402
+from PySide6.QtCore import QPoint  # noqa: E402
+from PySide6.QtGui import QPen  # noqa: E402
+fsrc = pymupdf.open()
+fp = fsrc.new_page()
+for i_, (t_, n_) in enumerate(((pymupdf.PDF_WIDGET_TYPE_TEXT, "Nombre"), (pymupdf.PDF_WIDGET_TYPE_CHECKBOX, "Acepto"),
+                               (pymupdf.PDF_WIDGET_TYPE_COMBOBOX, "País"))):
+    wd = pymupdf.Widget()
+    wd.field_type, wd.field_name, wd.rect = t_, n_, pymupdf.Rect(72, 72 + i_ * 40, 272, 92 + i_ * 40)
+    if t_ == pymupdf.PDF_WIDGET_TYPE_COMBOBOX:
+        wd.choice_values, wd.field_value = ["España", "México"], "España"
+    fp.add_widget(wd)
+fsrc.new_page()
+w.show()
+w.set_doc(D.Document(fsrc.tobytes()))
+w.show_doc()
+cv.go_to(0)
+app.processEvents()
+kf = w.doc.pages[0]["key"]
+w.open_fill()
+check(w.canvas.tool == "campos" and w.panel.isVisible() and w.rail["rellenar"].isChecked() and not w.rail["editar"].isChecked()
+      and len(cv.field_boxes) == 3, "«Rellenar y firmar» abre su panel y marca los campos del formulario", len(cv.field_boxes))
+QTest.mouseClick(cv.viewport(), Qt.LeftButton, Qt.NoModifier, at(0, 150, 82))
+check(cv.field_edit is not None, "clic en un campo de texto para escribir en él")
+QTest.keyClicks(cv.field_edit["editor"], "Adam Prueba")
+QTest.keyClick(cv.field_edit["editor"], Qt.Key_Return)
+app.processEvents()
+vals = {f_["name"]: f_["value"] for f_ in w.doc.fields(kf)}
+check(vals["Nombre"] == "Adam Prueba" and w.doc.dirty, "el texto queda en el campo", vals)
+QTest.mouseClick(cv.viewport(), Qt.LeftButton, Qt.NoModifier, at(0, 150, 122))
+vals = {f_["name"]: f_["value"] for f_ in w.doc.fields(kf)}
+check(vals["Acepto"] is True and len(cv.field_boxes) == 3, "clic en una casilla la marca", vals)
+w.doc.set_field(kf, next(f_["xref"] for f_ in w.doc.fields(kf) if f_["name"] == "País"), "México")
+saved_ = {x.field_name: x.field_value for x in w.doc.build()[0].widgets()}
+check(saved_["Nombre"] == "Adam Prueba" and saved_["País"] == "México" and saved_["Acepto"] not in ("Off", False, ""),
+      "los campos rellenados se guardan en el PDF", saved_)
+w.doc.undo()
+check(w.doc.fields(kf)[2]["value"] == "España", "deshacer al rellenar un campo")
+w.set_doc(D.Document(src.tobytes()))
+w.fill_fields()
+check(w.canvas.tool == "texto", "un PDF sin campos se rellena escribiendo donde se quiera")
+w.set_tool("fecha")
+QTest.mouseClick(cv.viewport(), Qt.LeftButton, Qt.NoModifier, at(0, 300, 300))
+kd = w.doc.pages[0]["key"]
+check([o["text"] for o in w.doc.objects(kd)] == [relleno.today()] and w.canvas.tool == "cursor", "poner la fecha de hoy")
+w.put_mark("si")
+check(w.canvas.tool == "colocar" and cv.placing, "elegir una marca ✓ para ponerla")
+QTest.mouseMove(cv.viewport(), at(0, 200, 400))
+check(cv.ghost is not None and cv.ghost.isVisible(), "la marca sigue al ratón antes de ponerla")
+QTest.mouseClick(cv.viewport(), Qt.LeftButton, Qt.NoModifier, at(0, 200, 400))
+objs = w.doc.objects(kd)
+r_ = pymupdf.Rect(objs[-1]["rect"])
+check(objs[-1]["kind"] == "imagen" and abs(r_.x0 + r_.width / 2 - 200) < 1 and abs(r_.y0 + r_.height / 2 - 400) < 1 and w.canvas.tool == "cursor",
+      "la marca se pone donde se hace clic", r_)
+mi = relleno.mark_image("no")
+check(mi.pixelColor(mi.width() // 2, mi.height() // 2).alpha() > 200 and mi.pixelColor(2, mi.height() // 2).alpha() == 0,
+      "la marca ✗ tiene el fondo transparente")
+# La firma
+dlg = relleno.SignatureDialog(w)
+check(not dlg.ok.isEnabled(), "sin firma no se puede aceptar")
+dlg.name.setText("Adam")
+check(dlg.ok.isEnabled() and not dlg.typed.pixmap().isNull(), "firma escrita con letra de mano")
+dlg.show_tab(1)
+check(not dlg.ok.isEnabled(), "firma dibujada: vacía al empezar")
+dlg.show()
+QTest.mousePress(dlg.pad, Qt.LeftButton, Qt.NoModifier, QPoint(40, 120))
+for x_ in range(50, 400, 25):
+    QTest.mouseMove(dlg.pad, QPoint(x_, 120 + (x_ % 50) - 25))
+QTest.mouseRelease(dlg.pad, Qt.LeftButton, Qt.NoModifier, QPoint(400, 110))
+img_ = dlg.image()
+check(dlg.ok.isEnabled() and img_.width() > img_.height() > 10, "dibujar la firma con el ratón", (img_.width(), img_.height()))
+paper = QImage(300, 120, QImage.Format_RGB32)
+paper.fill(QColor("#F4F2EC"))
+from PySide6.QtGui import QPainter  # noqa: E402
+pp = QPainter(paper)
+pp.setPen(QPen(QColor("#202020"), 6))
+pp.drawLine(30, 60, 270, 70)
+pp.end()
+dlg.raw = paper
+dlg.show_tab(2)
+im2 = dlg.image()
+check(im2.pixelColor(2, 2).alpha() == 0 and im2.pixelColor(im2.width() // 2, im2.height() // 2).alpha() > 200,
+      "firma de una foto: se quita el fondo del papel")
+dlg.show_tab(0)
+data_, fw, fh = dlg.result()
+dlg.close()
+check(relleno.saved("firma") == data_, "la firma se guarda para la próxima vez")
+n0 = len(w.doc.objects(kd))
+w.sign("firma")
+check(w.canvas.tool == "colocar" and cv.placing and abs(cv.placing["w"] - 150) < .1, "«Añadir firma» usa la firma guardada")
+QTest.mouseClick(cv.viewport(), Qt.LeftButton, Qt.NoModifier, at(0, 300, 600))
+check(len(w.doc.objects(kd)) == n0 + 1 and w.doc.objects(kd)[-1]["data"] == data_ and w.current_selection() is not None,
+      "la firma se pone donde se hace clic y queda elegida para moverla")
+check(len(w.doc.build()[0].get_images()) == 2, "la firma y la marca se guardan en el PDF")
+w.put_mark("punto")
+QTest.keyClick(cv.viewport(), Qt.Key_Escape)
+check(not cv.placing and w.canvas.tool == "cursor", "Esc cancela poner una marca")
+relleno.forget("firma")
+check(relleno.saved("firma") is None, "borrar la firma guardada")
+w.show_panel(True, "editar")
+w.hide()
+
 # Preferencias
 from modiffica import core, preferencias, ingles  # noqa: E402
 check(core.clean({"tema": "rosa", "zoom": "33", "letra": "grande", "al_abrir": "ultimo", "copia": "si"}) == {"letra": "grande", "al_abrir": "ultimo"},
