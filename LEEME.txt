@@ -1,6 +1,16 @@
 MODIFFICA — editor de PDF de TallerAdam
 =======================================
 
+Novedades de la versión 1.3
+- Elegir texto del PDF: arrastra el ratón por encima (o doble clic en una palabra) y sale
+  un menú para resaltar, subrayar, tachar, añadir un comentario, poner negrita o cursiva,
+  copiar el texto y editarlo. Ctrl+C copia y Ctrl+A elige todo el texto de la página.
+- Imágenes del PDF: con «Cambiar texto» haz clic en una imagen del PDF (o clic derecho
+  encima) para moverla, cambiarle el tamaño, borrarla o reemplazarla por otra.
+  También «Reemplazar imagen» en el panel Editar.
+- Listas con viñetas: al cambiar una línea de una lista, Intro añade otra línea con su
+  viñeta (o el número siguiente). El botón de viñetas pone o quita «•» en un texto.
+
 Novedades de la versión 1.2
 - Modiffica se abre una sola vez: si ya está abierto y lo vuelves a abrir (o abres
   otro PDF), se usa la misma ventana y el PDF se abre en ella.
@@ -14,11 +24,13 @@ Novedades de la versión 1.1
 - Ventana «Más programas de Adam» con los otros programas de TallerAdam.
   Se puede quitar con «No volver a mostrar» o en Preferencias → Acerca de.
 
-Qué hace (versión 1.2)
+Qué hace (versión 1.3)
 - Abrir y ver cualquier PDF, con miniaturas de las páginas y zoom.
 - Añadir texto donde quieras: letra, tamaño, color, negrita, cursiva y alineación.
 - Cambiar un texto que ya trae el PDF: herramienta «Cambiar texto» y clic encima.
+- Resaltar, subrayar, tachar y comentar texto del PDF, y copiarlo.
 - Insertar imágenes (PNG, JPG…), moverlas y cambiarles el tamaño. También pegar con Ctrl+V.
+- Mover, borrar o reemplazar las imágenes que ya trae el PDF.
 - Girar, borrar y reordenar páginas (arrastrando las miniaturas).
 - Deshacer y rehacer (Ctrl+Z / Ctrl+Y), Guardar y Guardar como.
 
@@ -26,6 +38,7 @@ Atajos
 - Ctrl+O abrir · Ctrl+S guardar · Ctrl+Mayús+S guardar como
 - T añadir texto · E cambiar texto · I imagen · Esc seleccionar
 - Supr borrar lo seleccionado · Ctrl+rueda del ratón para el zoom
+- Ctrl+C copiar el texto elegido · Ctrl+A elegir todo el texto de la página
 
 Bueno saber
 - Al cambiar un texto del PDF, se sustituye por una de las fuentes de la lista
