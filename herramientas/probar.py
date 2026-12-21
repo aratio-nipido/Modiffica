@@ -887,6 +887,19 @@ check(sp.held and arranque.OUT / 1000 - .3 < __import__("time").monotonic() - t0
 otra.show()
 sp.finish()
 otra.close()
+check(arranque.toca({"version_vista": ""}) and not arranque.toca({"version_vista": "1.0"}),
+      "la animación toca solo si nunca se ha abierto Modiffica")
+# El programa entero, dos veces seguidas con los mismos ajustes: el logo sale solo la primera.
+import subprocess  # noqa: E402
+abrir = [sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv.pop(1)); from PySide6.QtCore import QTimer; "
+         "from modiffica import arranque, ui; antes, salidas = arranque.start, []; "
+         "arranque.start = lambda: salidas.append(1) or antes(); Win = ui.Window; "
+         "ui.Window = lambda: (lambda w: QTimer.singleShot(0, lambda: QTimer.singleShot(3000, w.close)) or w)(Win()); "
+         "ui.main(); print('logo', len(salidas))", str(Path(__file__).resolve().parent.parent)]
+aparte = dict(os.environ, MODIFFICA_DATA=tempfile.mkdtemp(prefix="modiffica-arranque-"))
+veces = [subprocess.run(abrir, env=aparte, capture_output=True, text=True, timeout=60) for _ in range(2)]
+check([v.stdout.strip() for v in veces] == ["logo 1", "logo 0"], "la animación del logo sale la primera vez que se abre y luego ya no",
+      [(v.stdout, v.stderr) for v in veces])
 # Aviso «Más programas de Adam»
 from modiffica import familia  # noqa: E402
 w.show()
@@ -918,7 +931,6 @@ check(core.clean({"familia_fecha": -5, "familia_visto": True}) == {"familia_vist
 w.s.put("familia_fecha", 0)
 check(not familia.toca(w.s) and w.s["familia_fecha"] > 0, "quien ya lo vio con la versión anterior no lo vuelve a ver enseguida")
 # Modiffica abierto una sola vez
-import subprocess  # noqa: E402
 from modiffica import unica  # noqa: E402
 otro = [sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); from PySide6.QtCore import QCoreApplication; "
         "app = QCoreApplication([]); from modiffica import unica; print(unica.avisar(['Modiffica', sys.argv[2]]))",

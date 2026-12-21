@@ -1,5 +1,5 @@
 """Animación corta del logo al arrancar (≈2,5 s): el cursor escribe en la hoja y luego cambia lo escrito.
-Sale antes de que se abra la ventana, y un clic se la salta."""
+Sale solo la primera vez que se usa Modiffica, antes de que se abra la ventana, y un clic se la salta."""
 from PySide6.QtCore import QEasingCurve, QEventLoop, QPointF, QRectF, Qt, QTimer, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QApplication, QWidget
@@ -172,6 +172,12 @@ class Splash(QWidget):
         q.setFont(f)
         q.setPen(PAGE)
         q.drawText(QRectF(0, 214, 280, 44), Qt.AlignCenter, core.APP)
+
+
+def toca(s):
+    """True solo la primera vez que se abre Modiffica: «version_vista» se guarda al abrir la ventana y ya no se borra
+    (ni al actualizar ni con «Restablecer preferencias»)."""
+    return not s["version_vista"]
 
 
 def start():
