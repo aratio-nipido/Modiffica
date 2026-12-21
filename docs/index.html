@@ -26,7 +26,7 @@ img{display:block;max-width:100%;height:auto}
 a{color:inherit;text-underline-offset:.2em}
 :focus-visible{outline:3px solid var(--naranja);outline-offset:3px;border-radius:4px}
 h1,h2,h3{line-height:1.08;margin:0;text-wrap:balance;letter-spacing:-.015em}
-h1{font-size:clamp(36px,5vw,56px);font-weight:750}
+h1{font-size:clamp(28px,3vw,38px);font-weight:700}
 h2{font-size:clamp(30px,3.8vw,44px);font-weight:720}
 h3{font-size:20px;font-weight:700;letter-spacing:0;line-height:1.25}
 p{margin:0;max-width:62ch}
@@ -38,11 +38,30 @@ nav{display:flex;flex-wrap:wrap;align-items:center;gap:4px 24px;padding:16px max
 nav .dentro{display:flex;flex-wrap:wrap;align-items:center;gap:4px 24px;width:100%}
 nav a{display:inline-flex;align-items:center;min-height:44px;text-decoration:none}
 nav a:hover{text-decoration:underline}
-.marca{gap:12px;font-size:21px;margin-right:auto}
-.marca b{color:var(--naranja);margin-left:-12px}
+nav .dentro{justify-content:flex-end}
+.marca{display:flex;align-items:center;gap:.25em;font-size:clamp(40px,4.5vw,58px);line-height:1;letter-spacing:-.02em;margin-bottom:clamp(24px,3vw,40px)}
+.marca svg{flex:none;width:1.45em;height:1.45em}
+.letra{fill:none;stroke:var(--claro);stroke-width:7.5;stroke-linecap:round;stroke-linejoin:round}
+.llave{fill:var(--naranja);transform-origin:32px 36px}
+.llave path{fill:var(--verde)}
+.nombre{white-space:nowrap}
+.nombre>*{position:relative;display:inline-block}
+.nombre b{color:var(--naranja)}
+/* Al abrir: se dibuja la A, entra la llave girando y se escribe el nombre con su cursor. */
+@media(prefers-reduced-motion:no-preference){
+  .letra{stroke-dasharray:100 200;animation:trazo .6s ease-out backwards}
+  .llave{animation:llave .5s .45s cubic-bezier(.3,1.5,.6,1) backwards}
+  .nombre>*{animation:tecla .01s calc(.9s + var(--n)*.09s) backwards}
+  .nombre>*::after{content:"";position:absolute;right:-.06em;top:.02em;width:.06em;height:1em;background:var(--claro);opacity:0;animation:cursor .09s calc(.9s + var(--n)*.09s)}
+  .nombre>:last-child::after{animation:cursor .5s calc(.9s + var(--n)*.09s) 3}
+}
+@keyframes trazo{from{stroke-dashoffset:100;opacity:0}5%{opacity:1}}
+@keyframes llave{from{transform:rotate(-120deg) scale(.2);opacity:0}}
+@keyframes tecla{from{opacity:0}}
+@keyframes cursor{0%,60%{opacity:1}61%,to{opacity:0}}
 .portada .banda{padding-top:clamp(28px,4vw,56px);padding-bottom:0}
 .portada .dentro.dos{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:clamp(28px,4vw,64px);align-items:center}
-.portada p{font-size:19px;margin-top:20px;color:#d3dedA}
+.portada p{font-size:19px;margin-top:16px;color:#d3dedA}
 .captura{border-radius:12px;box-shadow:0 0 0 1px #ffffff24,0 24px 60px #0007}
 .portada .captura{width:120%;max-width:none;border-radius:12px 0 0 0;margin-bottom:-6%}
 
@@ -87,7 +106,7 @@ footer a{display:inline-flex;align-items:center;min-height:44px}
 @media(max-width:520px){
   .programa .cabeza{grid-template-columns:minmax(0,1fr)}
   .programa .cabeza img{width:60px}
-  .marca{flex-basis:100%}
+  nav .dentro{justify-content:space-between;gap:4px 12px}
   .portada .captura{width:170%}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
@@ -97,7 +116,6 @@ footer a{display:inline-flex;align-items:center;min-height:44px}
 
 <header class="portada">
   <nav aria-label="Principal"><div class="dentro">
-    <a class="marca" href="#inicio"><img src="img/talleradam.svg" alt="" width="40" height="40"><span>Taller</span><b>Adam</b></a>
     <a href="#modiffica">Modiffica</a>
     <a href="#atrapa">Atrapa</a>
     <a href="#quien">Quién soy</a>
@@ -105,6 +123,13 @@ footer a{display:inline-flex;align-items:center;min-height:44px}
   </div></nav>
   <div class="banda" id="inicio"><div class="dentro dos">
     <div>
+      <div class="marca" role="img" aria-label="TallerAdam">
+        <svg viewBox="8 8 48 48" aria-hidden="true">
+          <path class="letra" pathLength="100" d="M16 50 32 13 48 50"/>
+          <g class="llave"><rect x="19" y="33" width="26" height="6" rx="3"/><circle cx="45.5" cy="36" r="6"/><circle cx="18.5" cy="36" r="6"/><path d="M47.5 33.5h5v5h-5zM11.5 33.5h5v5h-5z"/></g>
+        </svg>
+        <span class="nombre" aria-hidden="true"><span style="--n:0">T</span><span style="--n:1">a</span><span style="--n:2">l</span><span style="--n:3">l</span><span style="--n:4">e</span><span style="--n:5">r</span><b style="--n:6">A</b><b style="--n:7">d</b><b style="--n:8">a</b><b style="--n:9">m</b></span>
+      </div>
       <h1>Programas gratis para Windows</h1>
       <p>Modiffica edita tus PDF. Atrapa descarga vídeos y música. Los dos están en español, sin anuncios y sin versión de pago.</p>
       <div class="botones">
