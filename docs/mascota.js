@@ -145,8 +145,9 @@ estilo.textContent+=`
 .he-haru{transform-origin:50% 100%}
 .he-cuerpo{transform-origin:50% 100%}
 .he-cuerpo .mt-pupila,.he-cuerpo .mt-cab{transition:transform .25s}
-.he-izq .mt-pupila{transform:translateX(-2.6px)}
-.he-izq .mt-cab{transform:rotate(-9deg)!important}
+.he-mira .mt-pupila{transform:translate(2px,-1.8px)}
+.he-mira .mt-cab{transform:rotate(7deg)!important}
+.he-aparte{opacity:.1;transition:opacity .3s}
 .he-casco{fill:#25594d;stroke:#0d2823;stroke-width:3;stroke-linejoin:round}
 .he-bola{transform-box:fill-box;transform-origin:center;animation:he-bola .22s calc(var(--i)*-.06s) infinite alternate}
 .he-grito{font-weight:900;font-size:clamp(30px,3.4vw,46px);line-height:1;color:var(--naranja);-webkit-text-stroke:7px #1B2523;paint-order:stroke fill;white-space:nowrap;letter-spacing:.01em}
@@ -171,8 +172,12 @@ async function entrada(){
 
   const t=titulo.getBoundingClientRect(),n=nombre.getBoundingClientRect(),c=cabecera.getBoundingClientRect(),ancho=document.documentElement.clientWidth;
   const alto=Math.min(240,Math.max(168,ancho*.19)),lado=alto*200/236;
-  const x0=(t.left+n.right)/2,y0=t.top+t.height/2+scrollY;                         // donde se abre el agujero
-  const x1=Math.min(n.right+lado*.42,ancho-lado/2-8),y1=y0+alto*(x1<n.right+lado*.42?.74:.42);               // donde se queda de pie
+  const columna=titulo.parentElement.getBoundingClientRect(),y0=t.top+t.height/2+scrollY;
+  const x0=Math.max((t.left+n.right)/2,n.right-lado*.55);                          // donde se abre el agujero
+  // Haru se queda a la izquierda: al lado del título si hay margen y, si no, debajo. Nunca sobre la captura.
+  const margen=t.left>lado+24;
+  const x1=margen?t.left-lado*.55:t.left+lado*.46,y1=margen?y0+alto*.2:t.bottom+scrollY+alto/2;
+  const textos=[...titulo.parentElement.children].filter(e=>e!==titulo);
 
   const pared=crea('div','he-pared');pared.innerHTML=PARED;pared.setAttribute('aria-hidden','true');
   Object.assign(pared.style,{width:lado*1.6+'px',left:x0-c.left-lado*.8+'px',top:y0-(c.top+scrollY)-alto/2-lado*.2+'px'});
@@ -185,7 +190,8 @@ async function entrada(){
   caja.style.visibility='hidden';
   cabecera.append(pared);document.body.append(frente,salta);
 
-  const haru=pon('he-haru','<div class="he-cuerpo">'+DIBUJO+'</div>',lado),cuerpo=haru.firstChild;haru.style.opacity=0;
+  // La copia lleva sus propios ids: si usara los recortes del dibujo de la esquina, que está oculto, perdería los colores de la cara.
+  const haru=pon('he-haru','<div class="he-cuerpo">'+DIBUJO.replace(/mt-(cuerpo|cola|cabeza|orejai|orejad|cc|ch)(?=["\)])/g,(m,q,i,todo)=>todo.slice(i-7,i)==='class="'?m:'he-'+m)+'</div>',lado),cuerpo=haru.firstChild;haru.style.opacity=0;
   let hx=x0-lado/2,hy=y0-alto/2;
   const temblor=f=>[titulo,pared].forEach(e=>mueve(e,[0,-1,1,-.7,.6,-.3,0].map((k,i)=>({transform:`translate(${k*f}px,${(i%2?1:-1)*k*f*.6}px) rotate(${k*f*.12}deg)`})),380,{fill:'none'}));
   const grieta=(a,b)=>pared.querySelectorAll('.he-grietas path').forEach(p=>mueve(p,[{strokeDashoffset:a},{strokeDashoffset:b}],160));
@@ -199,7 +205,7 @@ async function entrada(){
     mueve(haru,[{transform:en(hx,hy)},{transform:en((hx+x)/2,Math.min(hy,y)-sube,`scale(${(1+escala)/2})`),easing:'ease-in'},{transform:en(x,y,`scale(${escala})`)}],ms);
     mueve(cuerpo,[{transform:'scale(1.12,.84)'},{transform:'scale(.92,1.1)',offset:.2},{transform:'scale(.94,1.08)',offset:.8},{transform:'scale(1.14,.82)',offset:.92},{transform:'none'}],ms*1.2,{fill:'none'});
     hx=x;hy=y;return espera(ms*1.2)};
-  const letra=nombre.lastElementChild;
+  const letra=nombre.firstElementChild;
 
   try{
     // Golpes desde detrás de la pared.
@@ -209,15 +215,15 @@ async function entrada(){
     temblor(16);mueve(pared.querySelector('.he-hueco'),[{opacity:1},{opacity:1}],1);cascotes(22,1);grito('¡Cataplum!',x0,y0-alto*.5,-6,900);
     mueve(haru,[{transform:en(hx,hy,'scale(.5)'),opacity:1},{transform:en(hx,hy,'scale(1.22)'),opacity:1,offset:.45},{transform:en(hx,hy),opacity:1}],420);
     await espera(850);
-    cuerpo.firstChild.classList.add('mt-habla');await brinca(x1-lado/2,y1-alto/2,480,alto*.35);
+    textos.forEach(e=>e.classList.add('he-aparte'));cuerpo.firstChild.classList.add('mt-habla');await brinca(x1-lado/2,y1-alto/2,480,alto*.35);
     // Mira lo que ha hecho.
-    await espera(150);cuerpo.classList.add('he-izq');await espera(350);
-    const ups=pon('he-dice he-ups','');ups.textContent='¡Ups!';const uw=ups.offsetWidth,ux=Math.min(hx+lado*.62,ancho-uw-8),uy=hy-34;
+    await espera(150);cuerpo.classList.add('he-mira');await espera(350);
+    const ups=pon('he-dice he-ups','');ups.textContent='¡Ups!';const uw=ups.offsetWidth,ux=hx+lado*.95,uy=hy+alto*.12;
     mueve(ups,[{transform:en(ux,uy+12,'scale(.4)')},{transform:en(ux,uy)}],180);await espera(1050);ups.remove();
     // Se pone a arreglarlo dentro de una nube de polvo.
-    cuerpo.firstChild.classList.remove('mt-habla');cuerpo.classList.remove('he-izq');
+    cuerpo.firstChild.classList.remove('mt-habla');cuerpo.classList.remove('he-mira');
     await brinca(x0-lado/2,y0-alto/2,380,alto*.3);
-    const nw=Math.min(lado*1.75,ancho-16),nx=Math.max(8,x0-nw/2),ny=y0-nw*.43,nube=pon('',NUBE,nw);
+    const nw=Math.min(lado*1.75,ancho-16),nx=Math.max(8,Math.min(x0-nw/2,columna.right-nw)),ny=y0-nw*.43,nube=pon('',NUBE,nw);
     mueve(nube,[{transform:en(nx,ny,'scale(.2)')},{transform:en(nx,ny)}],180);await espera(180);haru.style.visibility='hidden';
     const ruidos=['¡Clonc!','¡Pam!','¡Ñiiic!','¡Toc!','¡Pam!'];
     for(let i=0;i<5;i++){
@@ -229,30 +235,32 @@ async function entrada(){
       await espera(430);
     }
     pared.querySelectorAll('.he-tabla').forEach(e=>mueve(e,[{opacity:1},{opacity:1}],1));
-    mueve(letra,[{transform:'none'},{transform:'translateY(.16em) rotate(32deg)'}],1);
+    mueve(letra,[{transform:'none'},{transform:'translateY(.1em) rotate(-30deg)'}],1);
     haru.style.visibility='';hx=x1-lado/2;hy=y1-alto/2;mueve(haru,[{transform:en(hx,hy)},{transform:en(hx,hy)}],1);
     mueve(nube,[{transform:en(nx,ny),opacity:1},{transform:en(nx,ny-14,'scale(1.3)'),opacity:0}],380);await espera(700);
     // Queda una letra torcida: un toque y listo.
-    cuerpo.classList.add('he-izq');await espera(500);
-    mueve(cuerpo,[{transform:'none'},{transform:'rotate(10deg)',offset:.45},{transform:'rotate(-16deg)',offset:.65},{transform:'none'}],480,{fill:'none'});await espera(310);
+    cuerpo.classList.add('he-mira');await espera(500);
+    mueve(cuerpo,[{transform:'none'},{transform:'rotate(-10deg)',offset:.45},{transform:'rotate(16deg)',offset:.65},{transform:'none'}],480,{fill:'none'});await espera(310);
     const l=letra.getBoundingClientRect();grito('¡Toc!',l.left+l.width/2,l.top+scrollY-34,-8,600);temblor(3);
-    mueve(letra,[{transform:'translateY(.16em) rotate(32deg)'},{transform:'rotate(-14deg)',offset:.4},{transform:'rotate(7deg)',offset:.7},{transform:'none'}],420);await espera(700);
+    mueve(letra,[{transform:'translateY(.1em) rotate(-30deg)'},{transform:'rotate(14deg)',offset:.4},{transform:'rotate(-7deg)',offset:.7},{transform:'none'}],420);await espera(700);
     // Se presenta.
-    cuerpo.classList.remove('he-izq');cuerpo.firstChild.classList.add('mt-habla');
+    cuerpo.classList.remove('he-mira');cuerpo.firstChild.classList.add('mt-habla');
     const dice=pon('he-dice','<b>¡Hola! Soy Haru</b>Perdón por el agujero, ya está arreglado. Te acompaño por la página y respondo las preguntas más frecuentes.');
     dice.removeAttribute('aria-hidden');dice.setAttribute('role','status');
-    const libre=ancho-(hx+lado)-24,cabe=libre>=300;dice.style.width=(cabe?330:Math.min(360,ancho-32))+'px';if(cabe)dice.style.maxWidth=libre+'px';
-    const dx=cabe?hx+lado+8:Math.max(16,ancho-16-Math.min(360,ancho-32)),dy=cabe?hy+alto*.12:hy+alto+10;
+    const dx0=Math.max(hx+lado+6,t.left),libre=columna.right-dx0,cabe=libre>=200,dw=cabe?Math.min(340,libre):Math.min(360,ancho-32);
+    dice.style.width=dw+'px';
+    const dx=cabe?dx0:Math.max(16,t.left),dy=cabe?t.bottom+scrollY+12:hy+alto+10;
     mueve(dice,[{transform:en(dx,dy+14,'scale(.6)'),opacity:0},{transform:en(dx,dy),opacity:1}],240,{easing:'cubic-bezier(.3,1.5,.6,1)'});
     await espera(7000);
     dice.remove();cuerpo.firstChild.classList.remove('mt-habla');
     mueve(pared,[{opacity:1},{opacity:0}],700);
     // Salta a su esquina.
+    textos.forEach(e=>e.classList.remove('he-aparte'));
     const r=perro.getBoundingClientRect(),k=r.height/alto;
     await brinca(r.left+r.width/2-lado/2,r.bottom+scrollY-alto,750,alto*.5,k);
   }catch(e){if(e!==corta)console.error(e)}
   finally{
-    vivas.forEach(a=>a.cancel());pared.remove();frente.remove();
+    vivas.forEach(a=>a.cancel());textos.forEach(e=>e.classList.remove('he-aparte'));pared.remove();frente.remove();
     const conFoco=document.activeElement===salta;salta.remove();
     removeEventListener('keydown',tecla);removeEventListener('scroll',baja);
     caja.style.visibility='';enMarcha=false;if(conFoco)perro.focus({preventScroll:true});
