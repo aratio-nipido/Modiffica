@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TallerAdam</title>
+<meta name="description" content="Programas gratis para Windows, en español y sin anuncios: Modiffica, un editor de PDF, y Atrapa, para descargar vídeos y música.">
+<meta property="og:title" content="TallerAdam">
+<meta property="og:description" content="Programas gratis para Windows, en español y sin anuncios.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://aratio-nipido.github.io/Modiffica/">
+<meta property="og:image" content="https://aratio-nipido.github.io/Modiffica/img/compartir.png">
+<link rel="icon" href="img/talleradam.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/talleradam-180.png">
+<style>
+@font-face{font-family:"Hanken Grotesk";src:url(fuentes/hanken-grotesk-latin-wght-normal.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{color-scheme:light dark;
+  --verde:#12352F;--naranja:#E9A23B;--claro:#EEF2F0;
+  --fondo:light-dark(#fff,#0d1f1c);--fondo2:light-dark(#EEF2F0,#12352F);
+  --tinta:light-dark(#12352F,#EEF2F0);--suave:light-dark(#46605a,#b3c4be);--linea:light-dark(#cfdad6,#2b4f48)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--fondo);color:var(--tinta);font:17px/1.55 "Hanken Grotesk","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+img{display:block;max-width:100%;height:auto}
+a{color:inherit;text-underline-offset:.2em}
+:focus-visible{outline:3px solid var(--naranja);outline-offset:3px;border-radius:4px}
+h1,h2,h3{line-height:1.08;margin:0;text-wrap:balance;letter-spacing:-.015em}
+h1{font-size:clamp(36px,5vw,56px);font-weight:750}
+h2{font-size:clamp(30px,3.8vw,44px);font-weight:720}
+h3{font-size:20px;font-weight:700;letter-spacing:0;line-height:1.25}
+p{margin:0;max-width:62ch}
+.banda{padding:clamp(48px,7vw,96px) max(5vw,18px)}
+.dentro{max-width:1200px;margin:0 auto}
+
+.portada{background:var(--verde);color:var(--claro);overflow:hidden}
+nav{display:flex;flex-wrap:wrap;align-items:center;gap:4px 24px;padding:16px max(5vw,18px)}
+nav .dentro{display:flex;flex-wrap:wrap;align-items:center;gap:4px 24px;width:100%}
+nav a{display:inline-flex;align-items:center;min-height:44px;text-decoration:none}
+nav a:hover{text-decoration:underline}
+.marca{gap:12px;font-size:21px;margin-right:auto}
+.marca b{color:var(--naranja);margin-left:-12px}
+.portada .banda{padding-top:clamp(28px,4vw,56px);padding-bottom:0}
+.portada .dentro.dos{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:clamp(28px,4vw,64px);align-items:center}
+.portada p{font-size:19px;margin-top:20px;color:#d3dedA}
+.captura{border-radius:12px;box-shadow:0 0 0 1px #ffffff24,0 24px 60px #0007}
+.portada .captura{width:120%;max-width:none;border-radius:12px 0 0 0;margin-bottom:-6%}
+
+.botones{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
+.boton{display:inline-flex;align-items:center;min-height:50px;padding:10px 22px;border-radius:10px;font-weight:700;text-decoration:none;background:var(--naranja);color:#12352F}
+.boton:hover{background:#f4b75c}
+.boton.otro{background:none;color:inherit;box-shadow:inset 0 0 0 2px currentColor}
+.nota{font-size:15px;color:var(--suave);margin-top:14px}
+
+.programa .cabeza{display:grid;grid-template-columns:72px minmax(0,1fr);gap:20px;align-items:start}
+.programa .cabeza img{width:72px}
+.programa .cabeza p{margin-top:14px;font-size:19px}
+.programa .cuerpo{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:clamp(28px,4vw,56px);margin-top:clamp(28px,4vw,48px);align-items:center}
+.programa.atrapa .cuerpo{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}
+.programa.atrapa .captura{order:2}
+.gris{background:var(--fondo2)}
+ul.hace{list-style:none;margin:0;padding:0}
+ul.hace li{padding:12px 0;border-bottom:1px solid var(--linea)}
+ul.hace li:last-child{border:0}
+
+.porque{background:var(--naranja);color:#12352F}
+.porque .dentro,.persona .dentro{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(24px,4vw,64px);align-items:start}
+.porque p+p,.persona p+p{margin-top:16px}
+.porque .nota{color:#12352F}
+
+.instalar .dentro>h2{margin-bottom:28px}
+.instalar .tres{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(24px,3vw,48px)}
+.instalar h3+p{margin-top:8px}
+
+.pendiente{border:2px dashed var(--naranja);border-radius:10px;padding:16px 18px}
+.contacto{margin-top:32px}
+.contacto h3{margin-bottom:8px}
+
+footer{background:var(--verde);color:var(--claro);padding:32px max(5vw,18px);font-size:15px}
+footer .dentro{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:center}
+footer span{margin-right:auto}
+footer a{display:inline-flex;align-items:center;min-height:44px}
+
+@media(max-width:860px){
+  .portada .dentro.dos,.programa .cuerpo,.programa.atrapa .cuerpo,.porque .dentro,.persona .dentro,.instalar .tres{grid-template-columns:minmax(0,1fr)}
+  .programa.atrapa .captura{order:0}
+}
+@media(max-width:520px){
+  .programa .cabeza{grid-template-columns:minmax(0,1fr)}
+  .programa .cabeza img{width:60px}
+  .marca{flex-basis:100%}
+  .portada .captura{width:170%}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+
+<header class="portada">
+  <nav aria-label="Principal"><div class="dentro">
+    <a class="marca" href="#inicio"><img src="img/talleradam.svg" alt="" width="40" height="40"><span>Taller</span><b>Adam</b></a>
+    <a href="#modiffica">Modiffica</a>
+    <a href="#atrapa">Atrapa</a>
+    <a href="#quien">Quién soy</a>
+    <a href="#contacto">Contacto</a>
+  </div></nav>
+  <div class="banda" id="inicio"><div class="dentro dos">
+    <div>
+      <h1>Programas gratis para Windows</h1>
+      <p>Modiffica edita tus PDF. Atrapa descarga vídeos y música. Los dos están en español, sin anuncios y sin versión de pago.</p>
+      <div class="botones">
+        <a class="boton" href="#modiffica">Ver Modiffica</a>
+        <a class="boton otro" href="#atrapa">Ver Atrapa</a>
+      </div>
+    </div>
+    <img class="captura" src="img/modiffica-cambiar-texto.webp" width="1770" height="1140" alt="Modiffica con una factura abierta. La línea de la fecha está dentro de un recuadro naranja y se está reescribiendo.">
+  </div></div>
+</header>
+
+<main>
+<section class="banda programa" id="modiffica"><div class="dentro">
+  <div class="cabeza">
+    <img src="img/modiffica.svg" alt="Logo de Modiffica" width="72" height="72">
+    <div>
+      <h2>Modiffica cambia el texto que ya trae tu PDF, sin pasarlo por Word</h2>
+      <p>Haz clic en una línea, escribe lo nuevo y guarda.</p>
+    </div>
+  </div>
+  <div class="cuerpo">
+    <img class="captura" src="img/modiffica-herramientas.webp" width="1770" height="1140" loading="lazy" alt="Pantalla «Todas las herramientas» de Modiffica.">
+    <div>
+      <ul class="hace">
+        <li>Añade texto e imágenes, y mueve o cambia las imágenes que ya trae el PDF.</li>
+        <li>Rellena formularios y pon tu firma, escrita, dibujada o desde una foto.</li>
+        <li>Resalta, subraya, comenta y pon sellos.</li>
+        <li>Gira, borra y ordena páginas, y une varios PDF en uno.</li>
+        <li>Exporta a Word, a texto o a imágenes.</li>
+      </ul>
+      <div class="botones">
+        <a class="boton" href="https://github.com/aratio-nipido/Modiffica/releases/latest/download/Instalar-Modiffica.exe">Descargar Modiffica</a>
+        <a class="boton otro" href="https://github.com/aratio-nipido/Modiffica">Ver el código</a>
+      </div>
+      <p class="nota">Windows 10 y 11, unos 44 MB. La firma se pone como imagen: no es un certificado digital.</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="banda porque" id="pdf24"><div class="dentro">
+  <h2>¿Por qué Modiffica y no PDF24?</h2>
+  <div>
+    <p>PDF24 también es gratis y hace cosas que Modiffica no hace, como reconocer el texto de un documento escaneado. Pero todavía no cambia el texto que ya trae un PDF. Su ayuda propone taparlo y escribir encima, o pasar el PDF a Word.</p>
+    <p>En Modiffica cambias esa línea directamente. Se queda en su sitio, con su tamaño y su color. La letra pasa a ser una de estas siete: Arial, Calibri, Segoe UI, Verdana, Times New Roman, Georgia o Courier New. Si tu PDF usa otra, notarás la diferencia en esa línea.</p>
+    <p class="nota">Comprobado en la <a href="https://help.pdf24.org/en/edit-pdf-with-pdf24/">ayuda de PDF24</a> el 21 de diciembre de 2026.</p>
+  </div>
+</div></section>
+
+<section class="banda programa atrapa" id="atrapa"><div class="dentro">
+  <div class="cabeza">
+    <img src="img/atrapa.svg" alt="Logo de Atrapa" width="72" height="72">
+    <div>
+      <h2>Atrapa descarga vídeos y música de Internet</h2>
+      <p>Pega un enlace, elige la calidad y pulsa Descargar.</p>
+    </div>
+  </div>
+  <div class="cuerpo">
+    <img class="captura" src="img/atrapa-descargas.webp" width="1770" height="1140" loading="lazy" alt="Atrapa con cuatro descargas de ejemplo: una en marcha al 62 % y tres completadas.">
+    <div>
+      <ul class="hace">
+        <li>Descarga vídeos, listas y canales enteros.</li>
+        <li>Guarda solo el audio, en MP3 y otros formatos.</li>
+        <li>Lleva varias descargas a la vez, con pausa.</li>
+        <li>Convierte, recorta y comprime tus archivos.</li>
+        <li>Sigue canales y te avisa cuando publican algo nuevo.</li>
+      </ul>
+      <div class="botones">
+        <a class="boton" href="https://github.com/aratio-nipido/Atrapa/releases/latest/download/Instalar-Atrapa.exe">Descargar Atrapa</a>
+        <a class="boton otro" href="https://github.com/aratio-nipido/Atrapa">Ver el código</a>
+      </div>
+      <p class="nota">Descarga solo contenido tuyo, libre o que tengas permiso para guardar. Atrapa no descarga contenido protegido con DRM.</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="banda instalar gris" id="confianza"><div class="dentro">
+  <h2>Antes de instalar</h2>
+  <div class="tres">
+    <div><h3>Puede salir un aviso azul</h3><p>Windows avisa cuando un programa es nuevo y poca gente lo ha descargado. Si lo has bajado desde esta página, pulsa «Más información» y después «Ejecutar de todas formas».</p></div>
+    <div><h3>Tus archivos se quedan en tu ordenador</h3><p>Modiffica no sube tus PDF a ningún sitio. Los dos programas miran en GitHub si hay una versión nueva, y Atrapa además actualiza su motor de descargas. Puedes quitarlo en sus ajustes.</p></div>
+    <div><h3>El código está a la vista</h3><p>Los dos son software libre. Cualquiera puede leer cómo están hechos, y cada instalador se crea en GitHub a partir de ese mismo código.</p></div>
+  </div>
+</div></section>
+
+<section class="banda persona" id="quien"><div class="dentro">
+  <h2>Hola, soy Adam</h2>
+  <div>
+    <p>Hago Modiffica y Atrapa. TallerAdam es el nombre bajo el que los publico.</p>
+    <!-- PENDIENTE: texto de Adam sobre sí. Quitar el recuadro al rellenarlo. -->
+    <p class="pendiente">Pendiente: aquí va lo que Adam quiera contar sobre sí.</p>
+    <div class="contacto" id="contacto">
+      <h3>Contacto</h3>
+      <p>Si algo falla o tienes una idea, escríbelo en GitHub, en la página de <a href="https://github.com/aratio-nipido/Modiffica/issues">Modiffica</a> o en la de <a href="https://github.com/aratio-nipido/Atrapa/issues">Atrapa</a>. Hace falta una cuenta gratuita, y lo que escribas será público.</p>
+      <!-- PENDIENTE: contacto público que elija Adam. Quitar el recuadro al rellenarlo. -->
+      <p class="pendiente">Pendiente: aquí va el contacto público que elija Adam.</p>
+    </div>
+  </div>
+</div></section>
+</main>
+
+<footer><div class="dentro">
+  <span>TallerAdam, programas gratis hechos por Adam</span>
+  <a href="https://github.com/aratio-nipido">GitHub</a>
+  <a href="#inicio">Volver arriba</a>
+</div></footer>
+</body>
+</html>
