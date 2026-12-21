@@ -330,4 +330,12 @@ TEXTOS = {
     "1:1 (tamaño real del papel)": "1:1 (actual paper size)",
     "Arrastra sobre la página para medir. Esc para terminar.": "Drag on the page to measure. Esc to finish.",
     "Medida copiada.": "Measurement copied.",
+    "Contar este equipo": "Count this computer",
+    "¿Contamos este equipo?": "Shall we count this computer?",
+    "Así Adam puede saber en cuántos equipos se usa Modiffica. Es anónimo: no se envía tu nombre ni tus PDF.": "This tells Adam how many computers use Modiffica. It is anonymous: your name and your PDFs are not sent.",
+    "Se cuenta una vez al empezar y una vez al mes, descargando un archivo mínimo de GitHub que solo suma uno. GitHub recibe la dirección IP, como en cualquier conexión; Adam solo ve el total. Puedes cambiarlo en Preferencias → Actualizar.": "It is counted once at the start and once a month, by downloading a tiny file from GitHub that just adds one. GitHub receives the IP address, as with any connection; Adam only sees the total. You can change this in Preferences → Update.",
+    "No, gracias": "No, thanks",
+    "Sí, contar": "Yes, count it",
+    "Contar este equipo de forma anónima": "Count this computer anonymously",
+    "Suma uno al mes a un contador de GitHub, para que Adam sepa en cuántos equipos se usa Modiffica. No envía nada tuyo ni de tus PDF.": "Adds one a month to a counter on GitHub, so Adam knows how many computers use Modiffica. Nothing of yours or your PDFs is sent.",
 }
