@@ -40,8 +40,13 @@ python Modiffica.pyw
 
 - `modiffica/` es el código (Python + PySide6). `documento.py` guarda el PDF y sus cambios; `lienzo.py` es la zona de las páginas; `ui.py` la ventana; `inicio.py` la pantalla de inicio, el Menú y Combinar; `panel.py` el panel «Editar» de la derecha; `preferencias.py` la ventana de Preferencias; `encabezado.py` y `marca.py` sus ventanas.
 - `instalador/` y `.github/workflows/compilar.yml` crean el instalador en GitHub Actions (Windows).
+- `instalador/tienda/` y `herramientas/hacer_tienda.ps1` crean el paquete para Microsoft Store (`Modiffica-tienda.msix`, en Actions → Artifacts). Los datos de `identidad.json` son los que da Partner Center al reservar el nombre.
 - `herramientas/probar.py` prueba lo esencial (abrir, editar, guardar) sin abrir ventanas; GitHub Actions lo pasa antes de crear el instalador.
 - `herramientas/hacer_paquete.py` crea `Modiffica-actualizacion.zip` (actualización pequeña, solo código).
+
+## Privacidad
+
+Modiffica no recoge ni envía datos tuyos ni tus documentos: [política de privacidad](PRIVACIDAD.md).
 
 ## Licencia
 

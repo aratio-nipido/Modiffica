@@ -296,6 +296,11 @@ class PrefsDialog(QDialog):
         v.addWidget(label(trf('Tienes Modiffica {0}.', core.VERSION), "h2"))
         self.up_msg = label("", "dim", True)
         v.addWidget(self.up_msg)
+        if core.TIENDA:
+            self.up_msg.setText(tr('Esta es la versión de Microsoft Store: Windows la actualiza sola.'))
+            v.addLayout(row(button(tr('Abrir Microsoft Store'), lambda: QDesktopServices.openUrl(QUrl("ms-windows-store://downloadsandupdates"))), None))
+            v.addStretch()
+            return w
         self.b_check = button(tr('Buscar actualizaciones'), self.check)
         self.b_update = button(tr('Actualizar ahora'), self.update_now, True)
         v.addLayout(row(self.b_check, self.b_update, None))
@@ -315,6 +320,8 @@ class PrefsDialog(QDialog):
         return w
 
     def up_refresh(self):
+        if core.TIENDA:
+            return
         up = self.win.updater
         new = up.new if up else None
         self.b_check.setEnabled(bool(up))
@@ -364,6 +371,9 @@ class PrefsDialog(QDialog):
         v.addWidget(label(trf('Tus preferencias se guardan en {0}', str(Path(core.DATA) / "ajustes.json")), "dim", True))
         v.addLayout(row(button(tr('Ver el código'), lambda: QDesktopServices.openUrl(QUrl(f"https://github.com/{core.REPO}"))),
                         button(tr('Atajos de teclado'), self.win.show_keys), None))
+        if core.TIENDA:                          # la Store no deja ofrecer programas que no estén en ella
+            v.addStretch()
+            return w
         v.addSpacing(14)
         v.addWidget(label(trf('Más programas de {0}', core.DEVELOPER), "h2"))
         for p in familia.PROGRAMAS:

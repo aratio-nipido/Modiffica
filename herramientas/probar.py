@@ -930,6 +930,20 @@ pd.close()
 check(core.clean({"familia_fecha": -5, "familia_visto": True}) == {"familia_visto": True}, "la fecha del último aviso se comprueba")
 w.s.put("familia_fecha", 0)
 check(not familia.toca(w.s) and w.s["familia_fecha"] > 0, "quien ya lo vio con la versión anterior no lo vuelve a ver enseguida")
+# Versión de Microsoft Store: ni actualizador propio ni «Más programas» (la Store no los admite)
+core.TIENDA = True
+w.s.put("familia_visto", False)
+pd = preferencias.PrefsDialog(w, "actualizar")
+pd.show_page("acerca")
+pd.up_refresh()
+check(not hasattr(pd, "auto") and not hasattr(pd, "family") and "Microsoft Store" in pd.up_msg.text(),
+      "en la versión de la Store, Preferencias dice que la actualiza Windows", pd.up_msg.text())
+U.keep_pending("9.9", sha, datos)
+ui.update_on_close(w)
+check(not familia.toca(w.s) and not ui.update_on_start() and U.PENDING.exists(), "y no se actualiza por su cuenta ni ofrece otros programas")
+shutil.rmtree(U.PENDING)
+pd.close()
+core.TIENDA = False
 # Modiffica abierto una sola vez
 from modiffica import unica  # noqa: E402
 otro = [sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); from PySide6.QtCore import QCoreApplication; "

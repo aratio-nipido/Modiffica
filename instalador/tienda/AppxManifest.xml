@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Paquete de Modiffica para Microsoft Store. herramientas/hacer_tienda.ps1 rellena lo que va entre @ (identidad.json y VERSION de core.py). -->
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         IgnorableNamespaces="uap rescap">
+  <Identity Name="@NOMBRE@" Publisher="@EDITOR@" Version="@VERSION@" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>Modiffica</DisplayName>
+    <PublisherDisplayName>@EDITOR_VISIBLE@</PublisherDisplayName>
+    <Logo>imagenes\StoreLogo.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="es" />
+    <Resource Language="en" />
+  </Resources>
+  <Applications>
+    <Application Id="Modiffica" Executable="Modiffica.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="Modiffica" Description="Editor de PDF gratis de TallerAdam" BackgroundColor="transparent"
+                          Square150x150Logo="imagenes\Square150x150Logo.png" Square44x44Logo="imagenes\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="imagenes\Wide310x150Logo.png" />
+      </uap:VisualElements>
+      <Extensions>
+        <!-- Sale en «Abrir con» de los PDF; no se pone como predeterminado. -->
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="pdf">
+            <uap:DisplayName>PDF (Modiffica)</uap:DisplayName>
+            <uap:SupportedFileTypes>
+              <uap:FileType ContentType="application/pdf">.pdf</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

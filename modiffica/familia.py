@@ -27,7 +27,7 @@ PROGRAMAS = [
 
 def toca(s):
     """¿Hay que enseñar el aviso al abrir?"""
-    if not s["familia"]:
+    if core.TIENDA or not s["familia"]:      # la Store no deja ofrecer programas que no estén en ella (norma 10.1.5)
         return False
     if not s["familia_visto"]:
         return True

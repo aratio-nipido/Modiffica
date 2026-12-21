@@ -4,6 +4,7 @@ __pycache__/
 venv/
 build/
 dist/
+dist-tienda/
 *.spec
 # Paquetes generados (se adjuntan a cada versión en Releases)
 *.exe

@@ -330,4 +330,7 @@ TEXTOS = {
     "1:1 (tamaño real del papel)": "1:1 (actual paper size)",
     "Arrastra sobre la página para medir. Esc para terminar.": "Drag on the page to measure. Esc to finish.",
     "Medida copiada.": "Measurement copied.",
+    # Versión de Microsoft Store
+    "Esta es la versión de Microsoft Store: Windows la actualiza sola.": "This is the Microsoft Store version: Windows keeps it up to date.",
+    "Abrir Microsoft Store": "Open Microsoft Store",
 }
