@@ -305,6 +305,11 @@ class PrefsDialog(QDialog):
         v.addWidget(label(tr('Cada vez que abres Modiffica (y cada 12 horas) mira si hay una versión nueva. Si la hay, la descarga sin molestarte '
                              'y la instala al cerrar el programa, nunca con cambios sin guardar. Tus ajustes se conservan.'), "dim", True))
         v.addWidget(label(tr('Si la versión nueva necesita el instalador completo, te avisa con el botón «Actualizar» arriba a la derecha.'), "dim", True))
+        v.addSpacing(8)
+        self.count = self.check_box(tr('Contar este equipo de forma anónima'), self.s["recuento"] == "si", self.set_count)
+        v.addWidget(self.count)
+        v.addWidget(label(tr('Suma uno al mes a un contador de GitHub, para que Adam sepa en cuántos equipos se usa Modiffica. '
+                             'No envía nada tuyo ni de tus PDF.'), "dim", True))
         self.skipped = label("", "dim", True)
         self.b_unskip = button(tr('Volver a avisarme'), self.unskip)
         v.addLayout(row(self.skipped, self.b_unskip, None))
@@ -335,6 +340,11 @@ class PrefsDialog(QDialog):
         if text:
             self.up_msg.setText(text)
         self.up_refresh()
+
+    def set_count(self, on):
+        self.s.put("recuento", "si" if on else "no")
+        if getattr(self.win, "recuento", None):
+            self.win.recuento.check()
 
     def set_auto(self, on):
         self.s.put("updates", on)

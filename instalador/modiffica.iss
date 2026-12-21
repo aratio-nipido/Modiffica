@@ -1,7 +1,7 @@
 ; Instalador de Modiffica (Inno Setup 6). Lo compila GitHub Actions: .github/workflows/compilar.yml
 ; Espera la carpeta ..\build\Modiffica ya preparada (Python + librerías + código).
 #ifndef AppVersion
-  #define AppVersion "1.3"
+  #define AppVersion "1.4"
 #endif
 
 [Setup]
@@ -65,8 +65,8 @@ es.SetupWindowTitle=Instalar - Modiffica {#AppVersion}
 en.SetupWindowTitle=Setup - Modiffica {#AppVersion}
 es.WelcomeLabel1=Te damos la bienvenida a Modiffica {#AppVersion}
 en.WelcomeLabel1=Welcome to Modiffica {#AppVersion}
-es.WelcomeLabel2=Se va a instalar Modiffica {#AppVersion}, el editor de PDF gratis de TallerAdam.%n%nCon Modiffica puedes cambiar textos e imágenes de un PDF, rellenar y firmar formularios, añadir comentarios, sellos y marcas de agua, ordenar páginas y exportar a Word.%n%nSe instala solo para tu usuario, sin pedir permisos de administrador. Tus ajustes se conservan si ya lo tenías.
-en.WelcomeLabel2=This will install Modiffica {#AppVersion}, the free PDF editor from TallerAdam.%n%nWith Modiffica you can change the text and images of a PDF, fill in and sign forms, add comments, stamps and watermarks, reorder pages and export to Word.%n%nIt is installed for your user only, without administrator rights. Your settings are kept if you already had it.
+es.WelcomeLabel2=Se va a instalar Modiffica {#AppVersion}, el editor de PDF gratis de TallerAdam.%n%nCon Modiffica puedes cambiar textos e imágenes de un PDF, rellenar y firmar formularios, añadir comentarios, sellos y marcas de agua, ordenar páginas y exportar a Word.%n%nSe instala solo para tu usuario, sin pedir permisos de administrador. Tus ajustes se conservan si ya lo tenías.%n%nLa primera vez que lo abras te preguntará si quieres contar este equipo de forma anónima. Si dices que no, no se cuenta.
+en.WelcomeLabel2=This will install Modiffica {#AppVersion}, the free PDF editor from TallerAdam.%n%nWith Modiffica you can change the text and images of a PDF, fill in and sign forms, add comments, stamps and watermarks, reorder pages and export to Word.%n%nIt is installed for your user only, without administrator rights. Your settings are kept if you already had it.%n%nThe first time you open it, it will ask whether to count this computer anonymously. If you say no, it is not counted.
 es.FinishedHeadingLabel=Modiffica {#AppVersion} está instalado
 en.FinishedHeadingLabel=Modiffica {#AppVersion} is installed
 
