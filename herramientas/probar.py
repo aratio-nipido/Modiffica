@@ -1116,6 +1116,14 @@ avisos()[0].no.click()
 inf.ultimo = 0
 check(inf.ofrece("un tercero") is None and not w.s["informes"] and len(recibido) == n, "«No volver a preguntar» y «No enviar» se respetan")
 w.s.put("informes", True)
+contesta[0] = b"ok"
+op = informe.Opinar(inf, w)
+op.show()
+check(not op.si.isEnabled(), "una opinión vacía no se envía")
+op.pon(4)
+op.texto.setPlainText("Va muy bien " + "x" * 900)
+op.si.click()
+check(hasta(lambda: len(recibido) > n and op.no.isHidden()) and len(recibido[-1].pop("texto")) == 600 and recibido[-1] == dict(tipo="opinion", app="Modiffica", version=core.VERSION, nota=4), "dar la opinión", recibido[-1])
 core.BUZON_ERRORES = ""
 _sys.excepthook = antes
 # Deshacer: las copias del PDF van a un archivo temporal, no a la memoria, y se borran cuando ya no hacen falta

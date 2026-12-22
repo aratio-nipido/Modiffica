@@ -45,6 +45,7 @@ Puedes cambiarlo cuando quieras en **Preferencias → Actualizar**.
 El informe de un error enseña antes el texto exacto: la versión de Modiffica y de Windows, el mensaje del error, en qué parte del programa
 ha pasado y lo que tú quieras escribir. No lleva tu nombre, tus PDF ni los nombres de tus archivos. Llega a un buzón privado de Adam en Google
 Apps Script ([política de Google](https://policies.google.com/privacy)), donde Adam lo borra al arreglar el fallo. También se quita en Preferencias.
+Si das tu opinión en **Preferencias → Actualizar**, llega al mismo buzón solo lo que elijas y escribas, con la versión de Modiffica.
 
 ## Para desarrolladores
 

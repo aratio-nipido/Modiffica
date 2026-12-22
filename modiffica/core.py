@@ -9,7 +9,7 @@ VERSION = "1.5"
 REPO = "aratio-nipido/Modiffica"   # donde se publican las versiones
 RUNTIME = 1                        # sube solo cuando cambian Python, Qt o PyMuPDF: entonces hace falta el instalador completo
 DEVELOPER = "Adam"
-# Dirección del buzón de TallerAdam que recibe los informes de errores (informe.py). Vacía: no se pregunta nada.
+# Dirección del buzón de TallerAdam que recibe errores y opiniones (informe.py). Vacía: no se pregunta nada.
 BUZON_ERRORES = os.environ.get("MODIFFICA_BUZON", "")
 WIN = sys.platform == "win32"
 ROOT = Path(__file__).resolve().parent.parent
