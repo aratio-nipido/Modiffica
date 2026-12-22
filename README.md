@@ -2,7 +2,7 @@
 
 Editor de PDF gratuito para Windows 10/11, de la familia **TallerAdam** (como [Atrapa](https://github.com/aratio-nipido/Atrapa)).
 
-**Versión 1.4: editar, rellenar y firmar.** Abre un PDF y:
+**Versión 1.5: editar, rellenar y firmar.** Abre un PDF y:
 
 - añade texto donde quieras (fuente, tamaño, color, negrita, cursiva, alineación);
 - cambia los textos que ya trae el PDF, también las listas con viñetas (Intro añade otra línea a la lista);
@@ -34,12 +34,17 @@ Se instala solo para tu usuario (no pide permisos de administrador) y se actuali
 
 Modiffica no envía tus PDF ni nada sobre ti. Solo se conecta a GitHub para buscar versiones nuevas (se puede quitar en
 Preferencias) y, **solo si aceptas**, para contar este equipo de forma anónima.
+Si algo falla, propone enviarle el error a Adam: **solo se envía si pulsas «Enviar a Adam»**.
 
 La primera vez que se abre, pregunta si quieres contarlo. Si dices que sí, descarga un
 [archivo mínimo](https://github.com/aratio-nipido/Modiffica/releases/tag/recuento) una vez al empezar y otro una vez al mes; GitHub suma esas descargas y
 Adam solo ve el total. No hay ningún identificador. Como en cualquier conexión, GitHub recibe tu dirección IP y la trata según
 [su política](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement); Adam no la recibe.
 Puedes cambiarlo cuando quieras en **Preferencias → Actualizar**.
+
+El informe de un error enseña antes el texto exacto: la versión de Modiffica y de Windows, el mensaje del error, en qué parte del programa
+ha pasado y lo que tú quieras escribir. No lleva tu nombre, tus PDF ni los nombres de tus archivos. Llega a un buzón privado de Adam en Google
+Apps Script ([política de Google](https://policies.google.com/privacy)), donde Adam lo borra al arreglar el fallo. También se quita en Preferencias.
 
 ## Para desarrolladores
 

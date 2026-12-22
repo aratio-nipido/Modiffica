@@ -1032,6 +1032,92 @@ w.s.put("recuento_mes", "2020-01")
 check(recuento.pendiente(w.s) == f"activos-{recuento.mes()}.txt", "al cambiar de mes se vuelve a contar")
 w.s.put("recuento", "no")
 check(recuento.pendiente(w.s) is None, "al quitarlo en Preferencias se deja de contar")
+# Informe de errores: se propone una vez, se ve lo que se envía y sin pulsar Enviar no sale nada
+import http.server, sys as _sys, threading, time  # noqa: E402
+from modiffica import informe  # noqa: E402
+recibido, contesta = [], [b"ok"]
+
+
+class Buzon(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):                                        # como Google: guarda y manda a otra dirección a por la respuesta
+        recibido.append(__import__("json").loads(self.rfile.read(int(self.headers["Content-Length"]))))
+        self.send_response(302)
+        self.send_header("Location", "/eco")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(contesta[0])))
+        self.end_headers()
+        self.wfile.write(contesta[0])
+
+    def log_message(self, *_a):
+        pass
+
+
+srv = http.server.HTTPServer(("127.0.0.1", 0), Buzon)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+
+def hasta(cond):
+    fin = time.time() + 5
+    while time.time() < fin and not cond():
+        app.processEvents()
+        time.sleep(.01)
+    return cond()
+
+
+for sucio in (r"No existe: 'C:\\Users\\Ana Ruiz\\Mi contrato.pdf'", r"abrir C:\Users\Ana Ruiz\Mi contrato.pdf", "/home/ana/Mi contrato.pdf", "ver https://a.b/Ana?x=1 ana@x.es",
+              "bad «Contrato Ana.pdf»", str(Path.home() / "Ana" / "x.pdf")):
+    check("Ana" not in informe.limpia(sucio) and "ana" not in informe.limpia(sucio) and "contrato" not in informe.limpia(sucio), "sin datos personales", (sucio, informe.limpia(sucio)))
+check(informe.limpia("KeyError: 'page'") == "KeyError: 'page'", "lo técnico se conserva")
+w.informe = inf = informe.Informe(w)
+inf.vistos = []
+w.show()
+antes, _sys.excepthook = _sys.excepthook, lambda *_a: None
+inf.escucha()
+
+
+def falla():
+    try:
+        w.set_doc(object())
+    except Exception as e:
+        _sys.excepthook(type(e), e, e.__traceback__)
+
+
+avisos = lambda: [d for d in w.findChildren(informe.Aviso) if d.isVisible()]
+falla()
+app.processEvents()
+check(not avisos(), "sin buzón no se pregunta nada")
+core.BUZON_ERRORES = f"http://127.0.0.1:{srv.server_port}/exec"
+falla()
+check(hasta(avisos), "un fallo propone enviar el informe")
+av = avisos()[0]
+check(av.datos["error"] in av.ver.toPlainText() and av.datos["detalle"] in av.ver.toPlainText() and "ui.py" in av.datos["error"], "se ve lo que se envía", av.datos)
+if os.environ.get("CAPTURA"):
+    av.grab().save(os.environ["CAPTURA"])
+contesta[0] = b"mal"
+av.nota.setText("Abría C:\\Users\\Ana\\x.pdf")
+av.si.click()
+check(hasta(lambda: av.si.isEnabled()) and av.isVisible(), "si no se guarda, deja reintentar")
+contesta[0] = b"ok"
+av.si.click()
+check(hasta(lambda: not avisos()) and set(recibido[-1]) == {"app", "version", "sistema", "error", "detalle", "nota"} and "Ana" not in str(recibido[-1]), "se envía y da las gracias", recibido)
+inf.ultimo = 0
+falla()
+hasta(lambda: False)
+check(not avisos() and informe.Informe(w).vistos == inf.vistos, "el mismo fallo no se propone dos veces en la misma versión")
+n = len(recibido)
+inf.ofrece("otro")
+check(len(avisos()) == 1, "otro fallo sí")
+avisos()[0].nunca.setChecked(True)
+avisos()[0].no.click()
+inf.ultimo = 0
+check(inf.ofrece("un tercero") is None and not w.s["informes"] and len(recibido) == n, "«No volver a preguntar» y «No enviar» se respetan")
+w.s.put("informes", True)
+core.BUZON_ERRORES = ""
+_sys.excepthook = antes
 # Deshacer: las copias del PDF van a un archivo temporal, no a la memoria, y se borran cuando ya no hacen falta
 sdoc = D.Document(src.tobytes())
 sk = sdoc.pages[0]["key"]

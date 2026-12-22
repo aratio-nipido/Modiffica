@@ -1,6 +1,10 @@
 MODIFFICA — editor de PDF de TallerAdam
 =======================================
 
+Novedades de la versión 1.5
+- Si algo falla, Modiffica te propone enviar el error a Adam para que lo arregle. Ves lo que
+  se envía y decides tú. Se quita en Preferencias → Actualizar.
+
 Novedades de la versión 1.4
 - La primera vez, Modiffica pregunta si quieres contar este equipo de forma anónima, para saber
   en cuántos se usa. Si dices que no, no se cuenta. Se cambia en Preferencias → Actualizar.

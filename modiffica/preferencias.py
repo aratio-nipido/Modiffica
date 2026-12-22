@@ -310,6 +310,9 @@ class PrefsDialog(QDialog):
         v.addWidget(self.count)
         v.addWidget(label(tr('Suma uno al mes a un contador de GitHub, para que Adam sepa en cuántos equipos se usa Modiffica. '
                              'No envía nada tuyo ni de tus PDF.'), "dim", True))
+        if core.BUZON_ERRORES:
+            v.addWidget(self.check_box(tr('Proponer enviar los errores a Adam'), self.s["informes"], lambda on: self.s.put("informes", on)))
+            v.addWidget(label(tr('Cuando algo falla, ves lo que se envía y decides cada vez.'), "dim", True))
         self.skipped = label("", "dim", True)
         self.b_unskip = button(tr('Volver a avisarme'), self.unskip)
         v.addLayout(row(self.skipped, self.b_unskip, None))
