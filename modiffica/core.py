@@ -5,10 +5,12 @@ from . import idioma
 
 APP = "Modiffica"
 BRAND = "TallerAdam"
-VERSION = "1.4"
+VERSION = "1.5"
 REPO = "aratio-nipido/Modiffica"   # donde se publican las versiones
 RUNTIME = 1                        # sube solo cuando cambian Python, Qt o PyMuPDF: entonces hace falta el instalador completo
 DEVELOPER = "Adam"
+# Dirección del buzón de TallerAdam que recibe errores y opiniones (informe.py). Vacía: no se pregunta nada.
+BUZON_ERRORES = os.environ.get("MODIFFICA_BUZON", "")
 WIN = sys.platform == "win32"
 ROOT = Path(__file__).resolve().parent.parent
 DATA = idioma.DATA
@@ -30,13 +32,14 @@ DEFAULTS = {
     "familia": True, "familia_visto": False, "familia_fecha": 0,
     # Recuento anónimo (recuento.py): "" sin contestar, "si" o "no"; si ya se contó este equipo y el último mes contado
     "recuento": "", "recuento_alta": False, "recuento_mes": "",
+    "informes": True,             # proponer el envío de un informe cuando algo falla (informe.py)
 }
 ZOOMS = ("ancho", "pagina", "50", "75", "100", "125", "150", "200")
 CHOICES = {"recuento": ("", "si", "no"), "tema": ("claro", "oscuro", "sistema"), "idioma": tuple(k for k, _n in idioma.LANGS), "alinear": (0, 1, 2),
            "letra": ("pequena", "normal", "grande"), "medir_tipo": ("distancia", "area"), "medir_unidad": ("cm", "mm", "in", "pt"),
            "medir_escala": (1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000), "al_abrir": ("inicio", "ultimo"), "zoom": ZOOMS}
 KEEP = ("recientes", "destacados", "carpetas", "carpeta", "skip_version", "version_vista", "familia_visto", "familia_fecha",
-        "recuento", "recuento_alta", "recuento_mes")   # lo que no borra «Restablecer»
+        "recuento", "recuento_alta", "recuento_mes", "informes")   # lo que no borra «Restablecer»
 LIMITS = {"tamano": (4, 200), "c_grosor": (1, 12), "familia_fecha": (0, 2 ** 40)}
 
 

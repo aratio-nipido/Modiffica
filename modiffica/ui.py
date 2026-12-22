@@ -190,6 +190,7 @@ class Window(QMainWindow):
         super().__init__()
         self.s = core.Settings()
         self.doc, self.icons, self.updater = None, [], None
+        self.informe = None
         self.setWindowIcon(style.logo())
         self.resize(1280, 860)
         self.setMinimumSize(820, 560)
@@ -446,6 +447,12 @@ class Window(QMainWindow):
         if files and not (self.doc and self.doc.path and os.path.normcase(self.doc.path) == os.path.normcase(files[0])):
             QTimer.singleShot(0, lambda: self.open_path(files[0]))
 
+    def informar(self, e):
+        """Propone enviar el fallo a Adam, salvo si la causa es el propio archivo o el disco."""
+        import pymupdf
+        if self.informe and not isinstance(e, (OSError, pymupdf.FileDataError, pymupdf.EmptyFileError)):
+            self.informe.excepcion(e)
+
     def toast(self, text, *_):
         self.statusBar().showMessage(text, 8000)
 
@@ -470,8 +477,9 @@ class Window(QMainWindow):
                 return
         except FileNotFoundError:
             return QMessageBox.warning(self, core.APP, tr('Ese archivo ya no existe.'))
-        except Exception:
-            return QMessageBox.warning(self, core.APP, tr('No se pudo abrir: el archivo no es un PDF o está dañado.'))
+        except Exception as e:
+            QMessageBox.warning(self, core.APP, tr('No se pudo abrir: el archivo no es un PDF o está dañado.'))
+            return self.informar(e)
         self.set_doc(doc)
         self.s.add_recent(path)
         self.s.put("carpeta", str(Path(path).parent))
@@ -841,6 +849,7 @@ class Window(QMainWindow):
             QApplication.restoreOverrideCursor()
         if error is not None:
             QMessageBox.warning(self, core.APP, tr('No se pudo exportar: el archivo está abierto en otro programa o no tienes permiso.') + f"\n\n{error}")
+            self.informar(error)
             return None
         if done is None:
             self.statusBar().showMessage(tr('Exportación cancelada.'), 4000)
@@ -1107,6 +1116,7 @@ class Window(QMainWindow):
         except Exception as e:
             QApplication.restoreOverrideCursor()
             QMessageBox.warning(self, core.APP, tr('No se pudo guardar el PDF.') + f"\n\n{e}")
+            self.informar(e)
             return False
         QApplication.restoreOverrideCursor()
         self.statusBar().clearMessage()
@@ -1301,9 +1311,10 @@ class Window(QMainWindow):
         except PermissionError as e:
             QApplication.restoreOverrideCursor()
             return QMessageBox.warning(self, core.APP, trf('«{0}» tiene contraseña. Ábrelo, guárdalo sin contraseña y vuelve a combinar.', Path(str(e)).name))
-        except Exception:
+        except Exception as e:
             QApplication.restoreOverrideCursor()
-            return QMessageBox.warning(self, core.APP, tr('No se pudieron combinar: alguno de los archivos no es un PDF o está dañado.'))
+            QMessageBox.warning(self, core.APP, tr('No se pudieron combinar: alguno de los archivos no es un PDF o está dañado.'))
+            return self.informar(e)
         QApplication.restoreOverrideCursor()
         self.new_doc(data, tr('Combinado') + ".pdf")
 
@@ -1460,6 +1471,12 @@ def main():
         w.recuento = recuento.Recuento(w)
     except Exception:                        # sin recuento, Modiffica funciona igual
         w.recuento = None
+    try:
+        from .informe import Informe
+        w.informe = Informe(w)
+        w.informe.escucha()
+    except Exception:                        # ni sin los informes de errores
+        pass
     try:
         from . import familia
         espera = arranque.TOTAL - arranque.OUT + 400     # cuando ya ha terminado la animación del logo
