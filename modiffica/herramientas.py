@@ -26,6 +26,7 @@ ICONS = {
               '<path d="M4 28c3-3 5-3 6-1s3 2 5 0 4-2 5 0 3 1 6-1" stroke-width="2.2"/>',
     "exportar": '<path d="M6 4h11l6 6v6"/><path d="M6 4v24h12"/><path d="M17 4v6h6"/>'
                 '<path d="M17 23h11M24 19l4 4-4 4" stroke-width="2.4"/>',
+    "solotexto": '<path d="M7 4h18v24H7z" opacity=".55"/><path d="M12 12v-2.5h8V12M16 9.5V17" stroke-width="2.4"/><path d="M12 21h8M12 24.5h5" stroke-width="1.8"/>',
     "sello": '<path d="M13 15v-4a3 3 0 1 1 6 0v4"/><path d="M6 19h20v4H6z"/><path d="M8 15h16v4H8z" opacity=".55"/>'
              '<path d="M6 28h20" stroke-width="2.4"/>',
     "medir": '<path d="M3 21 21 3l8 8-18 18z"/><path d="M8 16l3 3M12 12l2 2M16 8l3 3M20 4l2 2" stroke-width="1.8"/>',
@@ -78,6 +79,8 @@ def tools():
              kw('comentario nota resaltar subrayar tachar dibujar flecha rectangulo circulo revisar'), lambda w: w.open_comments()),
         Tool("exportar", "exportar", "#2EC4B6", tr('Exportar un PDF'), tr('A Word, a texto o cada página como imagen PNG o JPG.'),
              kw('convertir word docx imagen png jpg jpeg texto txt guardar como'), lambda w: w.export()),
+        Tool("solotexto", "solotexto", "#8FB8C9", tr('Convertir a solo texto'), tr('De un PDF, Word, Excel, web… se queda solo el texto.'),
+             kw('extraer sacar copiar letras word docx excel powerpoint txt limpiar relleno quitar imagenes'), lambda w: w.plain_text(), needs_doc=False),
         Tool("sello", "sello", "#E2557A", tr('Agregar un sello'), tr('«Aprobado», «Pagado», la fecha… o tu propio sello.'),
              kw('sello estampar aprobado pagado recibido confidencial borrador fecha empresa'), lambda w: w.stamp()),
         Tool("crear", "crear", "#F0A53A", tr('Crear un PDF'), tr('A partir de imágenes o en blanco.'),

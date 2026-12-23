@@ -55,6 +55,8 @@ Qué hace (versión 1.3)
 - Mover, borrar o reemplazar las imágenes que ya trae el PDF.
 - Rellenar formularios y firmar; añadir comentarios, dibujos y sellos; medir.
 - Exportar a Word, texto o imágenes.
+- Convertir a solo texto: de PDF, Word (.docx), PowerPoint, Excel, páginas web, correos y libros
+  se queda solo el texto, sin imágenes, encabezados repetidos ni números de página.
 - Girar, borrar y reordenar páginas (arrastrando las miniaturas).
 - Deshacer y rehacer (Ctrl+Z / Ctrl+Y), Guardar y Guardar como.
 

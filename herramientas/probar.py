@@ -1043,4 +1043,111 @@ del snap
 check(sdoc.undo() and not sdoc.marks(sk), "deshacer un resaltado")
 check(not os.path.exists(snap_path), "la copia ya usada se borra")
 check(sdoc.redo() and len(sdoc.marks(sk)) == 1, "rehacer un resaltado")
+# Convertir a solo texto
+import zipfile  # noqa: E402
+from email.message import EmailMessage  # noqa: E402
+from modiffica import leer, solotexto  # noqa: E402
+largo_ = "Esta frase es larga a propósito para que el renglón llegue hasta el margen derecho de la hoja"
+tpdf = pymupdf.open()
+for i in range(4):
+    p = tpdf.new_page()
+    p.insert_text((72, 40), "Informe de la empresa", fontsize=9)
+    p.insert_text((290, 815), f"Página {i + 1} de 4", fontsize=9)
+    p.insert_text((72, 100), f"Factura {123 + i}", fontsize=11)
+    for j, t in enumerate((largo_, "y sigue en el renglón de abajo sin cor-", "tarse.")):
+        p.insert_text((72, 140 + j * 14), t, fontsize=11)
+    p.insert_text((72, 240), "Papel", fontsize=11)
+    p.insert_text((300, 240), "12,50", fontsize=11)
+    p.insert_text((150, 600), "BORRADOR", fontsize=50, morph=(pymupdf.Point(150, 600), pymupdf.Matrix(45)))
+tpdf[2].set_rotation(90)
+t, fotos = leer.extract(tpdf.tobytes(), "pdf")
+check(t.count("Informe de la empresa") == 1 and "Página" not in t and "BORRADOR" not in t and fotos == 0,
+      "solo texto: el encabezado sale una vez y no salen los números de página ni la marca de agua", t)
+check(all(f"Factura {123 + i}" in t for i in range(4)) and t.count("Papel | 12,50") == 4, "solo texto: no se pierde nada de cada página", t)
+check(t.count(largo_ + " y sigue en el renglón de abajo sin cortarse.") == 4, "solo texto: los renglones cortados se vuelven a unir", t)
+check(leer.extract(tpdf.tobytes(), "pdf", clean=False)[0].count("Página") == 4, "solo texto: sin quitar relleno sale todo")
+cpdf = pymupdf.open()
+p = cpdf.new_page()
+for c_, x_ in (("izquierda", 50), ("derecha", 310)):
+    for j in range(8):
+        p.insert_text((x_, 100 + j * 14), f"Columna {c_} con su renglón número {j},", fontsize=11)
+t = leer.extract(cpdf.tobytes(), "pdf")[0]
+check(t.rindex("izquierda") < t.index("derecha"), "solo texto: las columnas se leen una detrás de otra", t)
+
+
+def motivo(data, ext, **k):
+    try:
+        leer.extract(data, ext, **k)
+    except leer.NoSePuede as e_:
+        return e_.why
+
+
+foto = pymupdf.open()
+foto.new_page().insert_image(pymupdf.Rect(0, 0, 300, 300), pixmap=tpdf[0].get_pixmap(dpi=40))
+clave = tpdf.tobytes(encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw="abc", owner_pw="def")
+png_ = tpdf[0].get_pixmap(dpi=20).tobytes("png")
+check([motivo(foto.tobytes(), "pdf"), motivo(png_, "png"), motivo(clave, "pdf"), motivo(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1xx", "doc"),
+       motivo(b"PK\x03\x04roto", "docx"), motivo(bytes(range(256)) * 9, "exe"), motivo(b" \n", "txt"), motivo(clave, "pdf", password="abc")]
+      == ["escaneado", "imagen", "clave", "antiguo", "formato", "formato", "vacio", None], "solo texto: se explica por qué un archivo no se puede leer")
+
+
+def zip_de(**partes):
+    b_ = tempfile.SpooledTemporaryFile()
+    with zipfile.ZipFile(b_, "w") as z_:
+        for n_, d_ in partes.items():
+            z_.writestr(n_.replace("__", "/").replace("_xml", ".xml"), d_)
+    b_.seek(0)
+    return b_.read()
+
+
+W_ = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+par = lambda t_, pr="": f"<w:p><w:pPr>{pr}</w:pPr><w:r><w:t>{t_}</w:t></w:r></w:p>"   # noqa: E731
+num = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="5"/></w:numPr>'
+docx_ = zip_de(
+    word__document_xml=f"<w:document {W_}><w:body>{par('Título')}{par('uno', num)}{par('dos', num)}<w:p><w:del><w:r><w:delText>borrado</w:delText></w:r></w:del>"
+                       f"<w:r><w:drawing/><w:t>Ho</w:t></w:r><w:r><w:t>la</w:t></w:r></w:p><w:tbl><w:tr><w:tc>{par('a')}</w:tc><w:tc>{par('b')}</w:tc></w:tr></w:tbl></w:body></w:document>",
+    word__header1_xml=f"<w:hdr {W_}>{par('encabezado')}</w:hdr>",
+    word__numbering_xml=f'<w:numbering {W_}><w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="lowerLetter"/>'
+                        '<w:lvlText w:val="%1)"/></w:lvl></w:abstractNum><w:num w:numId="5"><w:abstractNumId w:val="1"/></w:num></w:numbering>')
+t = leer.extract(docx_, "docx")[0]
+check(t == "Título\na) uno\nb) dos\nHola\n\na | b", "solo texto de un Word: listas con su letra y tablas, sin encabezado ni lo tachado", repr(t))
+t = leer.extract(b"<html><head><title>x</title></head><nav>Menu</nav><h1>Hola</h1><p>uno <b>dos</b></p><ul><li><p>tres</p></ul><script>no()</script></html>", "html")[0]
+check(t == "Hola\n\nuno dos\n\n- tres", "solo texto de una página web, sin menú ni programas", repr(t))
+t = leer.extract(rb"{\rtf1\ansi\ansicpg1252{\fonttbl{\f0 Arial;}}{\pict 00ff}Ma\'f1ana \u8364?\par fin}", "rtf")[0]
+check(t == "Mañana €\nfin", "solo texto de un RTF", repr(t))
+correo = EmailMessage()
+correo["From"], correo["To"], correo["Subject"] = "ana@example.com", "eva@example.com", "Reunión"
+correo.set_content("Nos vemos mañana.")
+correo.add_attachment(png_, maintype="image", subtype="png")
+t = leer.extract(bytes(correo), "eml")[0]
+check("Reunión" in t and t.endswith("Nos vemos mañana."), "solo texto de un correo", repr(t))
+t = leer.extract("Año   nuevo\r\n\r\n\r\n--------\r\n• uno".encode("cp1252"), "txt")[0]
+check(t == "Año nuevo\n\n- uno", "solo texto: sin espacios, huecos ni adornos de más", repr(t))
+check(leer.extract(b"a:\n    b:   1\n---\n", "yaml")[0] == "a:\n    b:   1\n---", "solo texto: los archivos de datos conservan su sangría")
+
+cp = Path(tempfile.mkdtemp(prefix="modiffica-texto-"))
+(cp / "Contrato.docx").write_bytes(docx_)
+(cp / "Informe.pdf").write_bytes(tpdf.tobytes())
+(cp / "Foto.png").write_bytes(png_)
+td = solotexto.TextDialog(w)
+check(not td.ok.isEnabled() and not td.b_copy.isEnabled(), "la ventana de solo texto empieza vacía")
+td.add([solotexto.Entry(f_.name, str(f_)) for f_ in sorted(cp.iterdir())])
+check(len(td.entries()) == 3 and len(td.ready()) == 2 and td.text.toPlainText().startswith("Título") and not td.merge.isHidden(), "ver el texto de varios archivos")
+td.list.setCurrentRow(1)
+check(td.text.isReadOnly() and td.info.text() == solotexto.why_text("imagen"), "una foto dice por qué no tiene texto", td.info.text())
+td.list.setCurrentRow(0)
+td.text.setPlainText("Retocado a mano")
+td.copy()
+check("Retocado a mano" in QApplication.clipboard().text() and "Factura 126" in QApplication.clipboard().text(), "copiar todo, con lo retocado")
+td.clean.setChecked(False)
+check(td.text.toPlainText().startswith("Título") and "Página 1 de 4" in td.ready()[1].texts[False], "dejar el relleno")
+td.clean.setChecked(True)
+check(td.text.toPlainText() == "Retocado a mano", "volver a quitarlo conserva lo retocado")
+done = td.save_to(str(cp / "Todo.txt"))
+t = (cp / "Todo.txt").read_text("utf-8")
+check(done == [str(cp / "Todo.txt")] and "===== Contrato.docx =====" in t and "===== Informe.pdf =====" in t, "guardar todo en un solo archivo")
+(cp / "Contrato.txt").write_text("mío", "utf-8")
+done = td.save_to(str(cp))
+check([Path(d_).name for d_ in done] == ["Contrato (2).txt", "Informe.txt"] and (cp / "Contrato.txt").read_text("utf-8") == "mío", "guardar cada uno aparte sin pisar otros", done)
+td.close()
 print("Todo bien.")

@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QColorDialog, QC
                                QHBoxLayout, QInputDialog, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
                                QMenu, QMessageBox, QProgressDialog, QSpinBox, QStackedWidget, QStyle, QStyledItemDelegate, QToolButton,
                                QVBoxLayout, QWidget)
-from . import core, documento as D, encabezado, exportar, herramientas, idioma, inicio, marca, panel, relleno, sellos, style
+from . import core, documento as D, encabezado, exportar, herramientas, idioma, inicio, leer, marca, panel, relleno, sellos, solotexto, style
 from .idioma import tr, trf
 from .lienzo import Canvas
 from .piezas import label
@@ -802,7 +802,11 @@ class Window(QMainWindow):
         if not done:
             return
         text = trf('Exportado: {0}', Path(done[0]).name) if len(done) == 1 else trf('{0} imágenes exportadas en {1}', len(done), Path(path).parent)
-        box = QMessageBox(QMessageBox.Information, tr('Exportar un PDF'), text, parent=self)
+        self.exported(tr('Exportar un PDF'), done, text)
+
+    def exported(self, title, done, text):
+        """Avisa de que ya está guardado y deja abrirlo o verlo en su carpeta."""
+        box = QMessageBox(QMessageBox.Information, title, text, parent=self)
         opn = box.addButton(tr('Abrir'), QMessageBox.AcceptRole) if len(done) == 1 else None
         show = box.addButton(tr('Mostrar en la carpeta'), QMessageBox.ActionRole)
         box.addButton(tr('Cerrar'), QMessageBox.RejectRole)
@@ -813,6 +817,23 @@ class Window(QMainWindow):
             QDesktopServices.openUrl(QUrl.fromLocalFile(done[0]))
         elif box.clickedButton() is show:
             inicio.show_in_folder(done[0])
+
+    def progress(self, text, parent=None):
+        return Progress(parent or self, text, 1)
+
+    def plain_text(self, paths=()):
+        """«Convertir a solo texto»: con esos archivos, con el PDF abierto (y sus cambios) o eligiéndolos."""
+        dlg = solotexto.TextDialog(self)
+        if paths:
+            entries = [solotexto.Entry(Path(p).name, os.path.abspath(p)) for p in paths]
+        elif self.doc:
+            self.canvas.finish_edit()
+            name = Path(self.doc.path or getattr(self.doc, "suggest", None) or tr('Documento') + ".pdf").name
+            entries = [solotexto.Entry(name, data=self.doc.build().tobytes())]
+        else:
+            entries = None
+        QTimer.singleShot(0, lambda: dlg.add(entries) if entries else dlg.pick())
+        dlg.exec()
 
     def export_to(self, opt, path):
         """Hace la exportación (sin preguntar nada), con barra de progreso. Devuelve los archivos creados, o None si no se
@@ -1151,7 +1172,8 @@ class Window(QMainWindow):
     # ---------- arrastrar archivos ----------
     def dragEnterEvent(self, e):
         urls = [u.toLocalFile() for u in e.mimeData().urls() if u.isLocalFile()]
-        if urls and (urls[0].lower().endswith(".pdf") or self.doc and urls[0].lower().rsplit(".", 1)[-1] in IMAGE_EXT):
+        if urls and (urls[0].lower().endswith(".pdf") or self.doc and urls[0].lower().rsplit(".", 1)[-1] in IMAGE_EXT
+                     or urls[0].lower().rsplit(".", 1)[-1] in leer.EXTENSIONS):
             e.acceptProposedAction()
 
     def dropEvent(self, e):
@@ -1160,6 +1182,9 @@ class Window(QMainWindow):
             return
         if path.lower().endswith(".pdf"):
             self.open_path(path)
+        elif path.lower().rsplit(".", 1)[-1] in leer.EXTENSIONS:      # un Word, un Excel…: solo se le puede sacar el texto
+            files = [u.toLocalFile() for u in e.mimeData().urls() if u.isLocalFile()]
+            QTimer.singleShot(0, lambda: self.plain_text(files))
         elif self.doc:
             img = QImage(path)
             if not img.isNull():
@@ -1355,6 +1380,7 @@ class Progress:
         self.dlg.setValue(0)
 
     def __call__(self, k, n):
+        self.dlg.setMaximum(max(1, n))
         self.dlg.setValue(min(k, self.dlg.maximum()))
         QApplication.processEvents()
         return not self.dlg.wasCanceled()
