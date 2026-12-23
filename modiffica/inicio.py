@@ -7,7 +7,7 @@ from PySide6.QtGui import QDesktopServices, QIcon, QKeySequence
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QDialog, QFileDialog, QHBoxLayout, QHeaderView, QLabel,
                                QLineEdit, QListWidget, QListWidgetItem, QMenu, QPushButton, QSizePolicy, QStackedWidget, QToolButton,
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
-from . import core, style
+from . import core, pestanas, style
 from .idioma import tr, trf
 from .piezas import button, fmt_size, label, row
 
@@ -433,7 +433,7 @@ class CombineDialog(QDialog):
 
 
 def build_top(win):
-    """Barra de arriba, siempre visible: Menú, Inicio, el PDF abierto, Crear… y a la derecha Actualizar y Ajustes."""
+    """Barra de arriba, siempre visible: Menú, Inicio, una pestaña por PDF abierto, Crear… y a la derecha Actualizar y Ajustes."""
     bar = QWidget()
     bar.setObjectName("top")
     bar.setAttribute(Qt.WA_StyledBackground)
@@ -444,15 +444,12 @@ def build_top(win):
     win.b_menu.setMenu(build_menu(win))
     win.b_menu.setPopupMode(QToolButton.InstantPopup)
     win.b_home = win.tool_button("inicio", tr('Inicio'), win.show_home, check=True)
-    win.b_tab = QToolButton()
-    win.b_tab.setObjectName("doctab")
-    win.b_tab.setCheckable(True)
-    win.b_tab.setCursor(Qt.PointingHandCursor)
-    win.b_tab.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
-    win.b_tab.clicked.connect(lambda *_: win.show_doc())
-    win.icons.append((win.b_tab, "pagina"))
-    win.b_tab_close = win.tool_button("cerrar", tr('Cerrar el PDF'), win.close_doc, key="Ctrl+W")
-    win.b_tab_close.setObjectName("tabclose")
+    win.tabs = pestanas.Tabs()
+    win.tabs.chosen.connect(lambda i: win.set_doc(win.docs[i]))
+    win.tabs.tabMoved.connect(lambda a, b: win.docs.insert(b, win.docs.pop(a)))
+    win.tabs.close_asked.connect(lambda i: win.close_docs([win.docs[i]]))
+    win.tabs.close_others.connect(lambda i: win.close_docs([d for d in win.docs if d is not win.docs[i]]))
+    win.tabs.close_all.connect(lambda: win.close_docs(list(win.docs)))
     win.b_create = win.tool_button("mas", tr('Crear'), lambda: None, tr('Crear'))
     cm = QMenu(win.b_create)
     cm.addAction(tr('PDF a partir de imágenes…'), win.create_from_images)
@@ -463,7 +460,7 @@ def build_top(win):
     win.b_create.setPopupMode(QToolButton.InstantPopup)
     win.b_create.setObjectName("create")
     win.b_tools = win.tool_button("herramientas", tr('Todas las herramientas'), lambda: win.show_tools(), tr('Herramientas'), check=True)
-    for w in (win.b_menu, win.b_home, win.b_tab, win.b_tab_close, win.b_create, win.b_tools):
+    for w in (win.b_menu, win.b_home, win.tabs, win.b_create, win.b_tools):
         h.addWidget(w)
     h.addStretch()
     win.b_update = QToolButton()

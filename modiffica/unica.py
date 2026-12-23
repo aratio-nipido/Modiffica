@@ -2,10 +2,10 @@
 
 El primer Modiffica que se abre escucha en un canal local. Si se vuelve a ejecutar (acceso directo, menú Inicio,
 doble clic en un PDF o «Abrir con»), el nuevo no abre otra ventana: pasa sus archivos al que ya está abierto,
-que se pone al frente y abre el PDF, y el nuevo se cierra.
+que se pone al frente y abre cada PDF en una pestaña, y el nuevo se cierra.
 """
-import hashlib, json, os, sys
-from PySide6.QtCore import QObject, Signal
+import contextlib, hashlib, json, os, sys
+from PySide6.QtCore import QLockFile, QObject, Signal
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from . import core
 
@@ -22,6 +22,18 @@ def nombre():
 def archivos(argv):
     """Los PDF que vienen en la línea de órdenes, con la ruta completa."""
     return [os.path.abspath(a) for a in argv[1:] if a.lower().endswith(".pdf") and os.path.isfile(a)]
+
+
+@contextlib.contextmanager
+def turno():
+    """De uno en uno: sin esto, dos Modiffica que arrancan a la vez no se ven el uno al otro y salen dos ventanas.
+    Si no llega el turno en un tiempo prudente, se sigue igualmente."""
+    lock = QLockFile(str(core.DATA / "arranque.lock"))
+    lock.tryLock(5 * ESPERA)
+    try:
+        yield
+    finally:
+        lock.unlock()
 
 
 def avisar(argv=None):

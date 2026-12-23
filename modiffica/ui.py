@@ -2,7 +2,7 @@
 import os, shutil, sys
 from pathlib import Path
 import pymupdf
-from PySide6.QtCore import QBuffer, QIODevice, QPoint, QProcess, QRect, QSize, Qt, QTimer
+from PySide6.QtCore import QBuffer, QEventLoop, QIODevice, QPoint, QProcess, QRect, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QGuiApplication, QImage, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QColorDialog, QComboBox, QDialog, QFileDialog, QFrame,
                                QHBoxLayout, QInputDialog, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
@@ -190,6 +190,9 @@ class Window(QMainWindow):
         super().__init__()
         self.s = core.Settings()
         self.doc, self.icons, self.updater = None, [], None
+        self.docs = []                           # los PDF abiertos, uno por pestaña; self.doc es el que se ve
+        self.to_open = []                        # PDF que han llegado de fuera y esperan su turno (open_files)
+        self.open_timer = QTimer(self, singleShot=True, timeout=self.open_next)
         self.setWindowIcon(style.logo())
         self.resize(1280, 860)
         self.setMinimumSize(820, 560)
@@ -370,6 +373,7 @@ class Window(QMainWindow):
                          (QKeySequence.ZoomOut, lambda: self.canvas.step_zoom(False)), ("Ctrl+0", lambda: self.canvas.fit_width()),
                          ("Ctrl+P", self.print_doc), ("Ctrl+W", self.close_doc), ("Ctrl+K", self.open_settings),
                          ("Ctrl+Q", self.close), ("Ctrl+N", self.create_blank),
+                         ("Ctrl+Tab", lambda: self.next_tab(1)), ("Ctrl+Shift+Tab", lambda: self.next_tab(-1)),
                          ("T", lambda: self.set_tool("texto")), ("E", lambda: self.set_tool("cambiar")), ("I", self.insert_image)):
             for key in keys if isinstance(keys, tuple) else (keys,):
                 for seq in QKeySequence.keyBindings(key) if isinstance(key, QKeySequence.StandardKey) else [QKeySequence(key)]:
@@ -403,6 +407,7 @@ class Window(QMainWindow):
             b.setIcon(style.icon(name, self.colors["text"]))
         self.canvas.set_colors(self.colors)
         self.update_swatch()
+        self.tabs.recolor(self.colors)
         self.welcome.recolor(self.colors)
         self.home.refresh()
         self.tools_page.refresh()
@@ -410,20 +415,21 @@ class Window(QMainWindow):
     def update_swatch(self):
         self.p_color.setStyleSheet(f"background: {self.current_style()['color']};")
 
+    @staticmethod
+    def doc_name(doc):
+        return Path(doc.path).name if doc.path else tr('Sin título')
+
     def update_title(self):
         if self.doc:
-            name = Path(self.doc.path).name if self.doc.path else tr('Sin título')
+            name = self.doc_name(self.doc)
             self.setWindowTitle(f"{'● ' if self.doc.dirty else ''}{name} — {core.APP}")
-            tab = name if len(name) <= 34 else name[:31] + "…"
-            self.b_tab.setText(f"{tab} ●" if self.doc.dirty else tab)
-            self.b_tab.setToolTip(self.doc.path or name)
+            self.tabs.rename(self.docs.index(self.doc), name, self.doc.path, self.doc.dirty)
         else:
             self.setWindowTitle(core.APP)
-        self.b_tab.setVisible(bool(self.doc))
-        self.b_tab_close.setVisible(bool(self.doc))
+        self.tabs.setVisible(bool(self.docs))
 
     def bring_front(self, files=()):
-        """Otro intento de abrir Modiffica: se pone al frente esta ventana y, si traía un PDF, se abre aquí."""
+        """Otro intento de abrir Modiffica: se pone al frente esta ventana y, si traía PDF, se abren aquí."""
         if self.isMinimized():
             self.setWindowState(self.windowState() & ~Qt.WindowMinimized)
         self.show()
@@ -440,28 +446,45 @@ class Window(QMainWindow):
             modal.raise_()
             modal.activateWindow()
             if files:
-                self.toast(tr('Modiffica ya está abierto. Cierra esta ventana y vuelve a abrir el PDF.'))
-            return
-        files = [f for f in files if os.path.isfile(f)]
-        if files and not (self.doc and self.doc.path and os.path.normcase(self.doc.path) == os.path.normcase(files[0])):
-            QTimer.singleShot(0, lambda: self.open_path(files[0]))
+                self.toast(tr('El PDF se abrirá en cuanto cierres esta ventana.'))
+        self.open_files(files)
 
     def toast(self, text, *_):
         self.statusBar().showMessage(text, 8000)
 
     # ---------- abrir ----------
     def open_dialog(self):
-        if not self.can_leave():
-            return
         start = self.s.folder()
-        path, _f = QFileDialog.getOpenFileName(self, tr('Abrir un PDF'), start, tr('Documentos PDF') + " (*.pdf)")
-        if path:
-            self.open_path(path, asked=True)
+        paths, _f = QFileDialog.getOpenFileNames(self, tr('Abrir un PDF'), start, tr('Documentos PDF') + " (*.pdf)")
+        for path in paths:
+            self.open_path(path)
 
-    def open_path(self, path, asked=False):
-        if not asked and not self.can_leave():
+    def open_files(self, files):
+        """Abre PDF que llegan de fuera (Windows, otro Modiffica), cada uno en su pestaña. Al elegir varios en el
+        Explorador llegan de uno en uno y muy seguidos, así que hacen cola."""
+        self.to_open += [f for f in files if os.path.isfile(f)]
+        if self.to_open and not self.open_timer.isActive():
+            self.open_timer.start(0)
+
+    def open_next(self):
+        if not self.to_open:
             return
+        if QApplication.activeModalWidget() or QApplication.activePopupWidget() or QApplication.overrideCursor():
+            return self.open_timer.start(200)    # hay algo a medias (guardar, una contraseña…): cambiar de PDF ahora lo estropearía
+        path = self.to_open.pop(0)
+        self.open_timer.start(0)
+        self.open_path(path)
+
+    def find_doc(self, path):
+        """El PDF ya abierto que está en ese archivo, o None."""
+        return next((d for d in self.docs if d.path and inicio.same(d.path, path)), None)
+
+    def open_path(self, path):
+        """Abre un PDF en una pestaña nueva; si ya estaba abierto, pasa a la suya."""
         path = os.path.abspath(path)
+        already = self.find_doc(path)
+        if already:
+            return self.set_doc(already)
         try:
             doc = D.Document.open(path)
         except PermissionError:
@@ -490,6 +513,17 @@ class Window(QMainWindow):
                 text = tr('Contraseña incorrecta. Inténtalo otra vez:')
 
     def set_doc(self, doc):
+        """Pone un PDF a la vista, en una pestaña nueva si no la tenía. Con None los cierra todos, sin preguntar."""
+        if doc and doc is self.doc:
+            return self.show_doc()
+        self.set_tool("cursor")                  # termina lo que se estuviera escribiendo, aún en el PDF de antes
+        if doc is None:
+            self.docs.clear()
+            while self.tabs.count():
+                self.tabs.removeTab(0)
+        elif doc not in self.docs:
+            self.docs.append(doc)
+            self.tabs.add(self.doc_name(doc), doc.path, doc.dirty)
         if self.doc:
             self.doc.changed.disconnect(self.doc_changed)
         self.doc = doc
@@ -1097,6 +1131,9 @@ class Window(QMainWindow):
             return False
         if not path.lower().endswith(".pdf"):
             path += ".pdf"
+        if self.find_doc(path) not in (None, self.doc):
+            QMessageBox.warning(self, core.APP, tr('Ese archivo está abierto en otra pestaña. Ciérrala o guarda con otro nombre.'))
+            return False
         return self.write(path)
 
     def untouched(self):
@@ -1125,7 +1162,7 @@ class Window(QMainWindow):
     def write(self, path):
         QApplication.setOverrideCursor(Qt.WaitCursor)
         self.statusBar().showMessage(tr('Guardando…'))
-        QApplication.processEvents()             # que se vea el aviso antes de empezar
+        QApplication.processEvents(QEventLoop.ExcludeUserInputEvents)      # que se vea el aviso antes de empezar
         try:
             same = os.path.isfile(path) and bool(self.doc.path) and os.path.isfile(self.doc.path) and os.path.samefile(path, self.doc.path)
             if not (same and self.untouched()):
@@ -1164,11 +1201,13 @@ class Window(QMainWindow):
             n += 1
         shutil.copy2(p, dest)
 
-    def can_leave(self):
+    def can_leave(self, doc):
+        """Antes de cerrar un PDF: si tiene cambios, lo pone a la vista y pregunta. False si no hay que cerrarlo."""
         self.canvas.finish_edit()
-        if not self.doc or not self.doc.dirty:
+        if not doc.dirty:
             return True
-        box = QMessageBox(QMessageBox.Question, core.APP, tr('¿Guardar los cambios antes de cerrar este PDF?'), parent=self)
+        self.set_doc(doc)
+        box = QMessageBox(QMessageBox.Question, core.APP, trf('¿Guardar los cambios de «{0}» antes de cerrarlo?', self.doc_name(doc)), parent=self)
         yes = box.addButton(tr('Guardar'), QMessageBox.AcceptRole)
         no = box.addButton(tr('No guardar'), QMessageBox.DestructiveRole)
         box.addButton(tr('Cancelar'), QMessageBox.RejectRole)
@@ -1179,7 +1218,7 @@ class Window(QMainWindow):
         return box.clickedButton() is no
 
     def closeEvent(self, e):
-        if self.can_leave():
+        if all(self.can_leave(d) for d in list(self.docs)):
             e.accept()
         else:
             e.ignore()
@@ -1191,11 +1230,12 @@ class Window(QMainWindow):
             e.acceptProposedAction()
 
     def dropEvent(self, e):
-        path = next((u.toLocalFile() for u in e.mimeData().urls() if u.isLocalFile()), None)
-        if not path:
+        paths = [u.toLocalFile() for u in e.mimeData().urls() if u.isLocalFile()]
+        if not paths:
             return
+        path = paths[0]
         if path.lower().endswith(".pdf"):
-            self.open_path(path)
+            self.open_files([p for p in paths if p.lower().endswith(".pdf")])
         elif self.doc:
             img = QImage(path)
             if not img.isNull():
@@ -1216,6 +1256,7 @@ class Window(QMainWindow):
     def show_keys(self):
         keys = [("Ctrl+O", tr('Abrir un PDF')), ("Ctrl+S", tr('Guardar')), ("Shift+Ctrl+S", tr('Guardar como')),
                 ("Ctrl+P", tr('Imprimir')), ("Ctrl+W", tr('Cerrar el PDF')), ("Ctrl+N", tr('PDF en blanco')),
+                ("Ctrl+Tab", tr('Pasar a la pestaña siguiente')), ("Ctrl+Shift+Tab", tr('Pasar a la pestaña anterior')),
                 ("Ctrl+Z", tr('Deshacer')), ("Ctrl+Y", tr('Rehacer')), ("T", tr('Añadir texto')), ("E", tr('Cambiar texto')),
                 ("I", tr('Insertar una imagen')), ("Supr", tr('Borrar el elemento seleccionado')), ("Esc", tr('Seleccionar y mover')),
                 ("Ctrl+C", tr('Copiar el texto elegido del PDF')), ("Ctrl+A", tr('Elegir todo el texto de la página')),
@@ -1225,7 +1266,7 @@ class Window(QMainWindow):
         text = "\n".join(f"{native(k)}\t{what}" for k, what in keys)
         QMessageBox.information(self, tr('Atajos de teclado'), text)
 
-    # ---------- inicio y pestaña del PDF ----------
+    # ---------- inicio y pestañas ----------
     def show_home(self):
         self.canvas.finish_edit()
         self.home.refresh()
@@ -1241,7 +1282,7 @@ class Window(QMainWindow):
         """0 inicio, 1 el PDF, 2 «Todas las herramientas». La barra de bienvenida solo sale en el inicio."""
         self.stack.setCurrentIndex(i)
         self.b_home.setChecked(i == 0)
-        self.b_tab.setChecked(i == 1)
+        self.tabs.show_as(self.docs.index(self.doc) if self.doc else -1, i == 1)
         self.b_tools.setChecked(i == 2)
         self.welcome.setVisible(i == 0 and self.s["bienvenida"])
 
@@ -1285,9 +1326,31 @@ class Window(QMainWindow):
         m.addAction(tr('PDF en blanco'), self.create_blank)
         m.exec(QCursor.pos())
 
+    def next_tab(self, step):
+        """Ctrl+Tab: la pestaña siguiente (o la anterior), dando la vuelta al llegar al final."""
+        if self.doc:
+            self.set_doc(self.docs[(self.docs.index(self.doc) + step) % len(self.docs)])
+
     def close_doc(self):
-        if self.doc and self.can_leave():
-            self.set_doc(None)
+        if self.doc:
+            self.close_docs([self.doc])
+
+    def close_docs(self, docs):
+        """Cierra esas pestañas, preguntando por las que tengan cambios. Con «Cancelar» no se cierran las que faltan."""
+        for doc in docs:
+            seen, page = self.doc, self.stack.currentIndex()
+            if not self.can_leave(doc):
+                return
+            i = self.docs.index(doc)
+            if len(self.docs) == 1:
+                self.set_doc(None)
+                return
+            if seen is doc:                      # al cerrar la que se ve, se pasa a la de al lado
+                seen = self.docs[i + 1 if i + 1 < len(self.docs) else i - 1]
+            self.set_doc(seen)
+            del self.docs[i]
+            self.tabs.removeTab(i)
+            self.show_page(page)                 # si se estaba en el inicio, se sigue en él
 
     # ---------- crear PDF nuevos ----------
     def new_doc(self, data, suggest):
@@ -1298,12 +1361,9 @@ class Window(QMainWindow):
         self.update_title()
 
     def create_blank(self):
-        if self.can_leave():
-            self.new_doc(D.blank_pdf(), tr('Documento') + ".pdf")
+        self.new_doc(D.blank_pdf(), tr('Documento') + ".pdf")
 
     def create_from_images(self):
-        if not self.can_leave():
-            return
         exts = " ".join(f"*.{e}" for e in IMAGE_EXT)
         paths, _f = QFileDialog.getOpenFileNames(self, tr('Crear un PDF a partir de imágenes'), self.s.folder(),
                                                  tr('Imágenes') + f" ({exts})")
@@ -1325,8 +1385,6 @@ class Window(QMainWindow):
             self.new_doc(data, (Path(paths[0]).stem if len(paths) == 1 else tr('Imágenes')) + ".pdf")
 
     def combine(self):
-        if not self.can_leave():
-            return
         dlg = inicio.CombineDialog(self)
         QTimer.singleShot(0, dlg.add)
         if dlg.exec() != QDialog.Accepted:
@@ -1370,8 +1428,8 @@ class Window(QMainWindow):
     def leave_for(self, program, args):
         """Cierra Modiffica y abre otro programa (el instalador o la versión nueva)."""
         self.left = True                         # que al cerrar no se instale nada más por detrás
-        if self.doc:
-            self.doc.dirty = False
+        for doc in self.docs:
+            doc.dirty = False
         if getattr(self, "unica", None):
             self.unica.cerrar()                  # que la versión nueva no crea que este sigue abierto
         QProcess.startDetached(program, args, str(Path.home()))
@@ -1458,10 +1516,11 @@ def main():
     unica = None
     try:
         from . import unica as U
-        # Tras actualizar, el Modiffica viejo aún se está cerrando: la versión nueva no le pasa nada, abre su ventana.
-        if "--actualizado" not in sys.argv and U.avisar():
-            return 0                             # ya estaba abierto: se ha traído al frente (con el PDF, si venía uno)
-        unica = U.Servidor(app)
+        with U.turno():                          # con varios PDF elegidos en el Explorador arrancan varios Modiffica a la vez
+            # Tras actualizar, el Modiffica viejo aún se está cerrando: la versión nueva no le pasa nada, abre su ventana.
+            if "--actualizado" not in sys.argv and U.avisar():
+                return 0                         # ya estaba abierto: se ha traído al frente (con el PDF, si venía uno)
+            unica = U.Servidor(app)
     except Exception:                            # si algo falla aquí, mejor abrir otra ventana que no abrir ninguna
         unica = None
     if update_on_start():                        # con la ventana de otro Modiffica abierta ya habría salido arriba
@@ -1471,7 +1530,7 @@ def main():
     early = []                                   # si alguien abre Modiffica otra vez durante la animación
     if unica:
         def wait(files):
-            early.append(files)
+            early.extend(files)
         unica.pedido.connect(wait)
     from . import arranque
     # La primera vez, el logo sale antes que la ventana, que se prepara mientras se mueve. Las demás, la ventana directamente.
@@ -1509,10 +1568,7 @@ def main():
     files = [a for a in sys.argv[1:] if a.lower().endswith(".pdf") and os.path.isfile(a)]
     if not files and w.s["al_abrir"] == "ultimo":
         files = [p for p in w.s["recientes"][:1] if os.path.isfile(p)]
-    if files:
-        QTimer.singleShot(0, lambda: w.open_path(files[0], asked=True))
-    if early:
-        QTimer.singleShot(0, lambda: w.bring_front(early[-1]))
+    w.open_files(files + early)
     seen = w.s["version_vista"]
     if seen != core.VERSION:                     # vale igual si se actualizó al cerrar, al abrir o con el instalador
         if seen or "--actualizado" in sys.argv:
