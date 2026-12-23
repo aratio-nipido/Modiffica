@@ -1586,7 +1586,7 @@ def main():
         espera = arranque.TOTAL - arranque.OUT + 400     # cuando ya ha terminado la animación del logo
         if w.recuento and not w.s["recuento"]:
             QTimer.singleShot(espera, lambda: recuento.preguntar(w))    # una ventana cada vez: el otro aviso, al abrir otro día
-        elif familia.toca(w.s):
+        elif not abrir_con(w, unica, espera) and familia.toca(w.s):
             QTimer.singleShot(espera, lambda: familia.mostrar(w))
     except Exception:                        # el aviso tampoco
         pass
@@ -1603,6 +1603,22 @@ def main():
     code = app.exec()
     update_on_close(w)
     return code
+
+
+def abrir_con(w, unica, espera):
+    """Completa «Abrir con» y, si Modiffica se ha abierto con un PDF (ahora o más tarde), ofrece abrirlos siempre así.
+    True si se va a ofrecer ahora."""
+    from . import predeterminado, unica as U
+    try:
+        predeterminado.registrar()
+    except OSError:                          # registro protegido: Modiffica funciona igual
+        pass
+    if unica:
+        unica.pedido.connect(lambda files: files and QTimer.singleShot(1500, lambda: predeterminado.mostrar(w)))
+    if not U.archivos(sys.argv) or not predeterminado.toca(w.s):
+        return False
+    QTimer.singleShot(espera, lambda: predeterminado.mostrar(w))
+    return True
 
 
 def update_on_start():

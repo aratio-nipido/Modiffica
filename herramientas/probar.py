@@ -990,6 +990,36 @@ check(not familia.toca(w.s) and not ui.update_on_start() and U.PENDING.exists(),
 shutil.rmtree(U.PENDING)
 pd.close()
 core.TIENDA = False
+# Ofrecer Modiffica como programa predeterminado de los PDF (aquí se simula Windows; con Windows de verdad: probar_abrir_con.py)
+from modiffica import predeterminado  # noqa: E402
+real_ = predeterminado.posible, predeterminado.es_predeterminado, predeterminado.abrir_windows
+estado, abiertas = {"si": False}, []
+predeterminado.posible = lambda: True
+predeterminado.es_predeterminado = lambda: estado["si"]
+predeterminado.abrir_windows = lambda: abiertas.append(1)
+pa = predeterminado.mostrar(w)
+check(pa is not None and predeterminado.mostrar(w) is None, "ofrece abrir siempre los PDF con Modiffica, una sola ventana")
+pa.yes.click()
+check(abiertas == [1] and pa.isVisible() and pa.timer.isActive(), "lleva a Windows y deja los pasos a la vista")
+estado["si"] = True
+pa.mirar()
+check(not pa.isVisible() and not predeterminado.toca(w.s), "se cierra sola cuando Windows ya abre los PDF con Modiffica")
+estado["si"] = False
+check(predeterminado.mostrar(w) is None, "con «Ahora no» no insiste enseguida")
+w.s.put("predeterminado_fecha", 1)
+pa = predeterminado.mostrar(w)
+pa.nunca.setChecked(True)
+pa.no.click()
+w.s.put("predeterminado_fecha", 1)
+check(not w.s["predeterminado"] and predeterminado.mostrar(w) is None, "«No volver a mostrar» lo quita")
+pd = preferencias.PrefsDialog(w, "general")
+check(pd.b_default.isVisibleTo(pd), "en Preferencias se puede elegir igualmente")
+estado["si"] = True
+pd.default_refresh()
+check(not pd.b_default.isVisibleTo(pd), "y si ya lo es, lo dice")
+pd.close()
+predeterminado.posible, predeterminado.es_predeterminado, predeterminado.abrir_windows = real_
+w.s.put("predeterminado", True)
 # Modiffica abierto una sola vez
 from modiffica import unica  # noqa: E402
 otro = [sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); from PySide6.QtCore import QCoreApplication; "
