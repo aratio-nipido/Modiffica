@@ -12,6 +12,7 @@ DEVELOPER = "Adam"
 WIN = sys.platform == "win32"
 ROOT = Path(__file__).resolve().parent.parent
 DATA = idioma.DATA
+TIENDA = (ROOT / "tienda.txt").is_file()   # la versión de Microsoft Store: la actualiza Windows, no Modiffica
 DATA.mkdir(parents=True, exist_ok=True)
 
 DEFAULTS = {

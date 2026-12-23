@@ -1408,7 +1408,7 @@ def print_pdf(pdf, printer, first, last, progress=None):
 
 
 def main():
-    if core.WIN:
+    if core.WIN and not core.TIENDA:             # en la Store, el nombre para la barra de tareas lo pone el paquete
         import ctypes
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("TallerAdam.Modiffica")
     app = QApplication(sys.argv)
@@ -1446,9 +1446,10 @@ def main():
         unica.pedido.disconnect(wait)
         unica.pedido.connect(w.bring_front)
     try:
-        from .updater import Updater
-        w.updater = Updater(w)
-        w.updater.found.connect(lambda: w.b_update.setVisible(bool(w.updater.new)))
+        if not core.TIENDA:
+            from .updater import Updater
+            w.updater = Updater(w)
+            w.updater.found.connect(lambda: w.b_update.setVisible(bool(w.updater.new)))
     except Exception:
         w.updater = None
     splash = arranque.wait(splash)               # la ventana sale cuando acaba la animación (si la hay)
@@ -1490,6 +1491,8 @@ def main():
 def update_on_start():
     """Si quedó una versión descargada sin instalar (p. ej. se apagó el equipo con Modiffica abierto), se instala antes de
     abrir la ventana y se abre la nueva. True si se ha hecho."""
+    if core.TIENDA:
+        return False
     try:
         from . import updater
         if "--actualizado" in sys.argv or not updater.PENDING.exists() or not core.Settings()["updates"] or not updater.apply_pending():
@@ -1502,6 +1505,8 @@ def update_on_start():
 
 def update_on_close(w):
     """Al cerrar Modiffica, instala la versión que se descargó mientras estaba abierto: la próxima vez ya se abre la nueva."""
+    if core.TIENDA:
+        return
     try:
         from . import updater
         if getattr(w, "left", False) or not w.s["updates"] or not updater.PENDING.exists():

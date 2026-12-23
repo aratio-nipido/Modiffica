@@ -296,6 +296,12 @@ class PrefsDialog(QDialog):
         v.addWidget(label(trf('Tienes Modiffica {0}.', core.VERSION), "h2"))
         self.up_msg = label("", "dim", True)
         v.addWidget(self.up_msg)
+        if core.TIENDA:
+            self.up_msg.setText(tr('Esta es la versión de Microsoft Store: Windows la actualiza sola.'))
+            v.addLayout(row(button(tr('Abrir Microsoft Store'), lambda: QDesktopServices.openUrl(QUrl("ms-windows-store://downloadsandupdates"))), None))
+            self.add_count(v)
+            v.addStretch()
+            return w
         self.b_check = button(tr('Buscar actualizaciones'), self.check)
         self.b_update = button(tr('Actualizar ahora'), self.update_now, True)
         v.addLayout(row(self.b_check, self.b_update, None))
@@ -305,11 +311,7 @@ class PrefsDialog(QDialog):
         v.addWidget(label(tr('Cada vez que abres Modiffica (y cada 12 horas) mira si hay una versión nueva. Si la hay, la descarga sin molestarte '
                              'y la instala al cerrar el programa, nunca con cambios sin guardar. Tus ajustes se conservan.'), "dim", True))
         v.addWidget(label(tr('Si la versión nueva necesita el instalador completo, te avisa con el botón «Actualizar» arriba a la derecha.'), "dim", True))
-        v.addSpacing(8)
-        self.count = self.check_box(tr('Contar este equipo de forma anónima'), self.s["recuento"] == "si", self.set_count)
-        v.addWidget(self.count)
-        v.addWidget(label(tr('Suma uno al mes a un contador de GitHub, para que Adam sepa en cuántos equipos se usa Modiffica. '
-                             'No envía nada tuyo ni de tus PDF.'), "dim", True))
+        self.add_count(v)
         self.skipped = label("", "dim", True)
         self.b_unskip = button(tr('Volver a avisarme'), self.unskip)
         v.addLayout(row(self.skipped, self.b_unskip, None))
@@ -320,6 +322,8 @@ class PrefsDialog(QDialog):
         return w
 
     def up_refresh(self):
+        if core.TIENDA:
+            return
         up = self.win.updater
         new = up.new if up else None
         self.b_check.setEnabled(bool(up))
@@ -340,6 +344,13 @@ class PrefsDialog(QDialog):
         if text:
             self.up_msg.setText(text)
         self.up_refresh()
+
+    def add_count(self, v):
+        v.addSpacing(8)
+        self.count = self.check_box(tr('Contar este equipo de forma anónima'), self.s["recuento"] == "si", self.set_count)
+        v.addWidget(self.count)
+        v.addWidget(label(tr('Suma uno al mes a un contador de GitHub, para que Adam sepa en cuántos equipos se usa Modiffica. '
+                             'No envía nada tuyo ni de tus PDF.'), "dim", True))
 
     def set_count(self, on):
         self.s.put("recuento", "si" if on else "no")
@@ -374,6 +385,9 @@ class PrefsDialog(QDialog):
         v.addWidget(label(trf('Tus preferencias se guardan en {0}', str(Path(core.DATA) / "ajustes.json")), "dim", True))
         v.addLayout(row(button(tr('Ver el código'), lambda: QDesktopServices.openUrl(QUrl(f"https://github.com/{core.REPO}"))),
                         button(tr('Atajos de teclado'), self.win.show_keys), None))
+        if core.TIENDA:                          # la Store no deja ofrecer programas que no estén en ella
+            v.addStretch()
+            return w
         v.addSpacing(14)
         v.addWidget(label(trf('Más programas de {0}', core.DEVELOPER), "h2"))
         for p in familia.PROGRAMAS:

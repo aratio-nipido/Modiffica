@@ -117,6 +117,21 @@ jobs:
           path: dist\*
           retention-days: 30
 
+      # Versión de Microsoft Store: no se adjunta a Releases (sin la firma de Microsoft no se puede instalar). Adam la sube a Partner Center.
+      - name: Crear el paquete de Microsoft Store
+        shell: pwsh
+        run: herramientas\hacer_tienda.ps1
+
+      - name: Probar el paquete de la Store instalado
+        shell: pwsh
+        run: herramientas\probar_tienda.ps1
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Modiffica-tienda
+          path: dist-tienda\Modiffica-tienda.msix
+          retention-days: 30
+
       - name: Adjuntar a la versión publicada
         if: github.event_name == 'release'
         shell: pwsh
