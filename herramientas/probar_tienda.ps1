@@ -35,23 +35,14 @@ Start-Process "shell:AppsFolder\$family!Modiffica"
 $pdf = "$tmp\prueba de ñandú.pdf"
 build\Modiffica\python\python.exe -s -c "import sys, pymupdf; d = pymupdf.open(); d.new_page().insert_text((72, 72), 'Hola'); d.save(sys.argv[1])" $pdf
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
-# Se busca Modiffica en la lista «Abrir con» de Windows y se abre desde ahí, como hace el Explorador.
+# Modiffica tiene que salir en la lista «Abrir con» de los PDF (elegirlo allí pide un clic, así que aquí solo se mira la lista).
 Add-Type @"
-using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
-[ComImport, Guid("43826d1e-e718-42ee-bc55-a1e261c37bfe"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-interface IElemento {
-  [return: MarshalAs(UnmanagedType.IUnknown)] object BindToHandler(IntPtr bc, [MarshalAs(UnmanagedType.LPStruct)] Guid bhid, [MarshalAs(UnmanagedType.LPStruct)] Guid iid);
-}
 [ComImport, Guid("F04061AC-1659-4a3f-A954-775AA57FC083"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 interface IPrograma {
   [return: MarshalAs(UnmanagedType.LPWStr)] string GetName();
   [return: MarshalAs(UnmanagedType.LPWStr)] string GetUIName();
-  void GetIconLocation([MarshalAs(UnmanagedType.LPWStr)] out string path, out int index);
-  [PreserveSig] int IsRecommended();
-  void MakeDefault([MarshalAs(UnmanagedType.LPWStr)] string description);
-  void Invoke([MarshalAs(UnmanagedType.IUnknown)] object data);
 }
 [ComImport, Guid("973810ae-9599-4b88-9e4d-6ee98c9552da"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 interface IProgramas {
@@ -59,48 +50,38 @@ interface IProgramas {
 }
 public static class AbrirCon {
   [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
-  static extern IElemento SHCreateItemFromParsingName(string path, IntPtr bc, [MarshalAs(UnmanagedType.LPStruct)] Guid iid);
-  [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
   static extern IProgramas SHAssocEnumHandlers(string ext, int filter);
-  // Abre el archivo con el programa de ese nombre. Devuelve los nombres de la lista.
-  public static string Abrir(string programa, string path) {
+  public static string[] Lista(string ext) {
     var names = new List<string>();
-    var all = SHAssocEnumHandlers(".pdf", 0);
-    IPrograma p, hit = null; uint got;
-    while (all.Next(1, out p, out got) == 0 && got == 1) {
-      names.Add(p.GetUIName());
-      if (p.GetUIName() == programa) hit = p;
-    }
-    if (hit != null) {
-      var item = SHCreateItemFromParsingName(path, IntPtr.Zero, new Guid("43826d1e-e718-42ee-bc55-a1e261c37bfe"));
-      hit.Invoke(item.BindToHandler(IntPtr.Zero, new Guid("B8C0BD9F-ED24-455c-83E6-D5390C4FE8C4"), new Guid("0000010e-0000-0000-C000-000000000046")));
-    }
-    return string.Join(", ", names);
+    var all = SHAssocEnumHandlers(ext, 0);
+    IPrograma p; uint got;
+    while (all.Next(1, out p, out got) == 0 && got == 1) names.Add(p.GetUIName());
+    return names.ToArray();
   }
 }
 "@
-
-function Rastro($que) {
-  "=== $que"
-  $seen = @{}
-  $fin = (Get-Date).AddSeconds(9)
-  while ((Get-Date) -lt $fin) { Get-CimInstance Win32_Process -Filter "Name='Modiffica.exe' or Name='pythonw.exe'" | ForEach-Object { $seen["$($_.ProcessId) $($_.CommandLine)"] = 1 } }
-  $seen.Keys | ForEach-Object { "  $_" }
-  Get-Process pythonw -ErrorAction SilentlyContinue | ForEach-Object { "  VENTANA $($_.Id) $($_.MainWindowTitle)" }
-  Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-  $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
-  $bmp = New-Object Drawing.Bitmap $b.Width, $b.Height
-  [Drawing.Graphics]::FromImage($bmp).CopyFromScreen(0, 0, 0, 0, $bmp.Size)
-  $bmp.Save("$tmp\c.jpg", [Drawing.Imaging.ImageFormat]::Jpeg)
-  "CAPTURA " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$tmp\c.jpg"))
-}
-function Cerrar { Get-Process pythonw -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2 }
+$lista = [AbrirCon]::Lista(".pdf")
+"«Abrir con» de los PDF: " + ($lista -join ", ")
+if ($lista -notcontains "Modiffica") { throw "Modiffica no sale en «Abrir con»" }
+# Lo que hace Windows al elegirlo: ejecutar el .exe del paquete con la ruta. Modiffica ya está abierto: lo abre esa misma ventana.
 $exe = (powershell -NoProfile -Command "(Get-AppxPackage '$($id.nombre)').InstallLocation").Trim() + "\Modiffica.exe"
-$pub = "C:\Users\Public\Documents\prueba de ñandú.pdf"; Copy-Item $pdf $pub
-[AbrirCon]::Abrir("Modiffica", (Get-Item $pdf).FullName); Rastro "abierto ya, Temp, Abrir con"
-Cerrar; [AbrirCon]::Abrir("Modiffica", (Get-Item $pdf).FullName); Rastro "cerrado, Temp, Abrir con"
-Cerrar; [AbrirCon]::Abrir("Modiffica", $pub); Rastro "cerrado, Public, Abrir con"
-[AbrirCon]::Abrir("Modiffica", $pub); Rastro "abierto, Public, Abrir con"
-Cerrar; try { Start-Process $exe -ArgumentList "`"$pub`"" } catch { "$_" }; Rastro "cerrado, Public, exe directo"
-Get-Content "$env:LOCALAPPDATA\Packages\$family\LocalCache\Roaming\Modiffica\errores.log" -ErrorAction SilentlyContinue
-exit 1
+Start-Process $exe -ArgumentList "`"$pdf`""
+"Con un PDF: " + (Ventana "*prueba de*")
+if (Test-Path "$env:LOCALAPPDATA\Packages\$family\LocalCache\Roaming\Modiffica\errores.log") { Get-Content "$env:LOCALAPPDATA\Packages\$family\LocalCache\Roaming\Modiffica\errores.log"; throw "Modiffica ha anotado errores" }
+#TEMPORAL: elegir Modiffica en la ventana de Windows
+Get-Process pythonw | Stop-Process -Force; Start-Sleep 2
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -Namespace T -Name M -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(int f, int x, int y, int d, int e);'
+function Clic($x, $y) { [Windows.Forms.Cursor]::Position = New-Object Drawing.Point $x, $y; Start-Sleep -m 400; [T.M]::mouse_event(2,0,0,0,0); [T.M]::mouse_event(4,0,0,0,0); Start-Sleep 2 }
+function Foto { $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $bmp = New-Object Drawing.Bitmap $b.Width, $b.Height
+  [Drawing.Graphics]::FromImage($bmp).CopyFromScreen(0, 0, 0, 0, $bmp.Size); $bmp.Save("$tmp\c.jpg", [Drawing.Imaging.ImageFormat]::Jpeg)
+  "CAPTURA " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$tmp\c.jpg")) }
+Start-Process $pdf; Start-Sleep 5; Foto
+Clic 500 298; Clic 411 666; Start-Sleep 5; Foto
+"Elegido en Windows (Siempre): " + (Ventana "*prueba de*")
+Get-Process pythonw | Stop-Process -Force; Start-Sleep 2
+Start-Process $pdf; "Doble clic después: " + (Ventana "*prueba de*"); Foto
+#FIN
+Get-Process pythonw -ErrorAction SilentlyContinue | Stop-Process -Force
+powershell -NoProfile -Command "Get-AppxPackage '$($id.nombre)' | Remove-AppxPackage"
+exit 0
