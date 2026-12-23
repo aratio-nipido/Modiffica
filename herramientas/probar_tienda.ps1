@@ -35,30 +35,51 @@ Start-Process "shell:AppsFolder\$family!Modiffica"
 $pdf = "$tmp\prueba de ñandú.pdf"
 build\Modiffica\python\python.exe -s -c "import sys, pymupdf; d = pymupdf.open(); d.new_page().insert_text((72, 72), 'Hola'); d.save(sys.argv[1])" $pdf
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
+# Se busca Modiffica en la lista «Abrir con» de Windows y se abre desde ahí, como hace el Explorador.
 Add-Type @"
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
-[ComImport, Guid("2e941141-7f97-4756-ba1d-9decde894a3d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-interface IActivar {
-  void ActivateApplication([MarshalAs(UnmanagedType.LPWStr)] string app, [MarshalAs(UnmanagedType.LPWStr)] string args, int options, out uint pid);
-  void ActivateForFile([MarshalAs(UnmanagedType.LPWStr)] string app, IntPtr items, [MarshalAs(UnmanagedType.LPWStr)] string verb, out uint pid);
+[ComImport, Guid("43826d1e-e718-42ee-bc55-a1e261c37bfe"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IElemento {
+  [return: MarshalAs(UnmanagedType.IUnknown)] object BindToHandler(IntPtr bc, [MarshalAs(UnmanagedType.LPStruct)] Guid bhid, [MarshalAs(UnmanagedType.LPStruct)] Guid iid);
+}
+[ComImport, Guid("F04061AC-1659-4a3f-A954-775AA57FC083"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IPrograma {
+  [return: MarshalAs(UnmanagedType.LPWStr)] string GetName();
+  [return: MarshalAs(UnmanagedType.LPWStr)] string GetUIName();
+  void GetIconLocation([MarshalAs(UnmanagedType.LPWStr)] out string path, out int index);
+  [PreserveSig] int IsRecommended();
+  void MakeDefault([MarshalAs(UnmanagedType.LPWStr)] string description);
+  void Invoke([MarshalAs(UnmanagedType.IUnknown)] object data);
+}
+[ComImport, Guid("973810ae-9599-4b88-9e4d-6ee98c9552da"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IProgramas {
+  [PreserveSig] int Next(uint n, out IPrograma p, out uint got);
 }
 public static class AbrirCon {
   [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
-  static extern void SHCreateItemFromParsingName(string path, IntPtr bc, [MarshalAs(UnmanagedType.LPStruct)] Guid iid, out IntPtr item);
-  [DllImport("shell32.dll", PreserveSig = false)]
-  static extern void SHCreateShellItemArrayFromShellItem(IntPtr item, [MarshalAs(UnmanagedType.LPStruct)] Guid iid, out IntPtr items);
-  public static uint Abrir(string app, string path) {
-    IntPtr item, items; uint pid;
-    SHCreateItemFromParsingName(path, IntPtr.Zero, new Guid("43826d1e-e718-42ee-bc55-a1e261c37bfe"), out item);
-    SHCreateShellItemArrayFromShellItem(item, new Guid("b63ea76d-1f85-456f-a19c-48159efa858b"), out items);
-    var a = (IActivar)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("45ba127d-10a8-46ea-8ab7-56ea9078943c")));
-    a.ActivateForFile(app, items, null, out pid);
-    return pid;
+  static extern IElemento SHCreateItemFromParsingName(string path, IntPtr bc, [MarshalAs(UnmanagedType.LPStruct)] Guid iid);
+  [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
+  static extern IProgramas SHAssocEnumHandlers(string ext, int filter);
+  // Abre el archivo con el programa de ese nombre. Devuelve los nombres de la lista.
+  public static string Abrir(string programa, string path) {
+    var names = new List<string>();
+    var all = SHAssocEnumHandlers(".pdf", 0);
+    IPrograma p, hit = null; uint got;
+    while (all.Next(1, out p, out got) == 0 && got == 1) {
+      names.Add(p.GetUIName());
+      if (p.GetUIName() == programa) hit = p;
+    }
+    if (hit != null) {
+      var item = SHCreateItemFromParsingName(path, IntPtr.Zero, new Guid("43826d1e-e718-42ee-bc55-a1e261c37bfe"));
+      hit.Invoke(item.BindToHandler(IntPtr.Zero, new Guid("B8C0BD9F-ED24-455c-83E6-D5390C4FE8C4"), new Guid("0000010e-0000-0000-C000-000000000046")));
+    }
+    return string.Join(", ", names);
   }
 }
 "@
-[AbrirCon]::Abrir("$family!Modiffica", (Get-Item $pdf).FullName) | Out-Null
+"Lista «Abrir con» de los PDF: " + [AbrirCon]::Abrir("Modiffica", (Get-Item $pdf).FullName)
 "Con un PDF: " + (Ventana "*prueba de*")
 if (Test-Path "$env:LOCALAPPDATA\Packages\$family\LocalCache\Roaming\Modiffica\errores.log") { Get-Content "$env:LOCALAPPDATA\Packages\$family\LocalCache\Roaming\Modiffica\errores.log"; throw "Modiffica ha anotado errores" }
 #TEMPORAL
