@@ -269,13 +269,13 @@ class Document(QObject):
         if not self.src.page_count:
             raise ValueError("empty")
         self.path, self.data_len = path, len(data)
+        self.signed = is_signed(data)     # con firma digital: deja de valer al guardar cambios
+        self._serif = {}                  # nombre de fuente: si lleva remates
         self.pages = [dict(key=new_id(), src=i, rot=self.src[i].rotation) for i in range(self.src.page_count)]
         self.objs = {}
         self.undo_stack, self.redo_stack = [], []
         self.version = 0          # sube cada vez que cambia el contenido de `src`
         self.dirty = False
-        self.signed = is_signed(data)     # con firma digital: deja de valer al guardar cambios
-        self._serif = {}                  # nombre de fuente: si lleva remates
 
     @classmethod
     def open(cls, path, password=None):

@@ -784,7 +784,7 @@ fdata = firmado(fpath)
 preguntas = []
 respuesta = ""
 ask_signed, w.ask_signed = w.ask_signed, lambda copy: preguntas.append(copy) or respuesta
-w.open_path(str(fpath), asked=True)
+w.open_path(str(fpath))
 check(w.doc.signed and not D.is_signed(src.tobytes()), "reconocer un PDF con firma digital")
 check(w.save() and not preguntas and fpath.read_bytes() == fdata, "guardar sin cambios no toca el PDF firmado")
 w.doc.rotate({w.doc.pages[0]["key"]}, 90)
@@ -793,7 +793,7 @@ respuesta = "guardar"
 check(w.save() and len(preguntas) == 2 and not D.is_signed(fpath.read_bytes()), "guardar de todos modos")
 w.doc.rotate({w.doc.pages[0]["key"]}, 90)
 check(w.save() and len(preguntas) == 2, "y ya no vuelve a avisar")
-w.open_path(str(fpath), asked=True)
+w.open_path(str(fpath))
 check(not w.doc.signed, "una firma que ya no valía no avisa")
 w.ask_signed = ask_signed
 # La letra al cambiar un texto
