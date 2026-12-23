@@ -18,9 +18,9 @@ Copy-Item -Recurse instalador\tienda\imagenes "$pkg\imagenes"
 $xml = Get-Content -Raw -Encoding utf8 instalador\tienda\AppxManifest.xml
 $xml = $xml.Replace("@NOMBRE@", $id.nombre).Replace("@EDITOR@", $id.editor).Replace("@EDITOR_VISIBLE@", $id.editor_visible).Replace("@VERSION@", $full)
 [IO.File]::WriteAllText("$PWD\$pkg\AppxManifest.xml", $xml)
-& "$bin\makepri.exe" createconfig /cf build\priconfig.xml /dq es /o
+& "$bin\makepri.exe" createconfig /cf build\priconfig.xml /dq es /o | Out-Null
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
-& "$bin\makepri.exe" new /pr $pkg /cf build\priconfig.xml /mn "$pkg\AppxManifest.xml" /of "$pkg\resources.pri" /o
+& "$bin\makepri.exe" new /pr $pkg /cf build\priconfig.xml /mn "$pkg\AppxManifest.xml" /of "$pkg\resources.pri" /o | Out-Null
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
 Copy-Item -Recurse build\Modiffica\* $pkg
