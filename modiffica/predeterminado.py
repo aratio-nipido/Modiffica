@@ -122,17 +122,23 @@ class Aviso(QDialog):
         v.addWidget(label(tr('¿Abrir siempre los PDF con Modiffica?'), "h2", True))
         v.addWidget(label(tr('Todos los PDF de este equipo se abrirán con Modiffica al hacer doble clic. Windows pide que lo confirmes tú:'), None, True))
         once = core.WIN and sys.getwindowsversion().build >= 22000
-        v.addWidget(label(tr('1. Pulsa «Elegir en Windows»: se abre la página de Modiffica en la Configuración.\n'
-                             '2. Pulsa el programa que sale en «.pdf», elige Modiffica y confirma.') if once else
-                          tr('1. Pulsa «Elegir en Windows»: se abre Aplicaciones predeterminadas.\n'
-                             '2. Baja hasta «Elegir aplicaciones predeterminadas por tipo de archivo».\n'
-                             '3. Busca «.pdf», pulsa el programa que sale al lado y elige Modiffica.'), None, True))
+        pasos = (tr('1. Pulsa «Elegir en Windows»: se abre la página de Modiffica en la Configuración.\n'
+                    '2. Pulsa el programa que sale en «.pdf», elige Modiffica y confirma.') if once else
+                 tr('1. Pulsa «Elegir en Windows»: se abre Aplicaciones predeterminadas.\n'
+                    '2. Baja hasta «Elegir aplicaciones predeterminadas por tipo de archivo».\n'
+                    '3. Busca «.pdf», pulsa el programa que sale al lado y elige Modiffica.'))
+        for paso in pasos.split("\n"):
+            v.addWidget(label(paso, None, True))
         v.addWidget(label(tr('Puedes cambiarlo cuando quieras en Preferencias → General.'), "dim", True))
         self.nunca = QCheckBox(tr('No volver a mostrar'))
         self.nunca.setChecked(not win.s["predeterminado"])
         self.no, self.yes = button(tr('Ahora no'), self.reject), button(tr('Elegir en Windows'), self.elegir, True)
         v.addLayout(row(self.nunca, None, self.no, self.yes))
         self.timer = QTimer(self, interval=1000, timeout=self.mirar)
+
+    def showEvent(self, e):
+        self.setFixedHeight(self.layout().totalHeightForWidth(self.width()))     # los textos partidos, enteros
+        super().showEvent(e)
 
     def elegir(self):
         try:
