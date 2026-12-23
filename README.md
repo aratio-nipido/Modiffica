@@ -2,7 +2,7 @@
 
 Editor de PDF gratuito para Windows 10/11, de la familia **TallerAdam** (como [Atrapa](https://github.com/aratio-nipido/Atrapa)).
 
-**Versión 1.4: editar, rellenar y firmar.** Abre un PDF y:
+**Versión 1.4: editar, rellenar y firmar.** Abre un PDF, o varios a la vez en pestañas, y:
 
 - añade texto donde quieras (fuente, tamaño, color, negrita, cursiva, alineación);
 - cambia los textos que ya trae el PDF, también las listas con viñetas (Intro añade otra línea a la lista);

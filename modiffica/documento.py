@@ -238,6 +238,7 @@ class Document(QObject):
         self.undo_stack, self.redo_stack = [], []
         self.version = 0          # sube cada vez que cambia el contenido de `src`
         self.dirty = False
+        self.view = None          # por dónde se quedó en la pantalla (lo usa el lienzo al cambiar de pestaña)
 
     @classmethod
     def open(cls, path, password=None):

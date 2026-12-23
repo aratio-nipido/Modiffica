@@ -234,7 +234,7 @@ class UpdateDialog(QDialog):
         self.msg.show()
 
     def start(self):
-        if self.app.doc and self.app.doc.dirty:
+        if any(d.dirty for d in self.app.docs):
             return self.say(tr('Guarda el documento antes de actualizar.'), True)
         if self.up.waiting() and apply_pending():   # ya descargada en segundo plano: solo falta reiniciar
             self.accept()

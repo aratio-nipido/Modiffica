@@ -86,7 +86,7 @@ app.installEventFilter(sueltas)
 w = ui.Window()
 app.removeEventFilter(sueltas)
 check(not sueltas.vistas, "preparar la ventana no abre ventanitas sueltas", sueltas.vistas)
-w.open_path(str(out), asked=True)
+w.open_path(str(out))
 check(w.doc is not None and len(w.doc.pages) == 2, "abrir en la ventana")
 
 # Crear y combinar
@@ -121,7 +121,7 @@ w.home.fill_extra()
 w.home.show_section("carpeta:" + str(out.parent))
 check(w.home.list.topLevelItemCount() >= 1, "ver los PDF de una carpeta añadida")
 w.new_doc(D.blank_pdf(), "Documento.pdf")
-check(w.doc is not None and w.doc.dirty and w.doc.path is None and w.b_tab.text(), "un PDF nuevo se abre sin guardar")
+check(w.doc is not None and w.doc.dirty and w.doc.path is None and w.tabs.tabText(0), "un PDF nuevo se abre sin guardar")
 w.show_home()
 check(w.stack.currentIndex() == 0 and w.doc is not None, "ir al inicio sin cerrar el PDF")
 w.b_menu.menu().aboutToShow.emit()
@@ -387,7 +387,7 @@ check(w.stack.currentIndex() == 0, "«Cerrar» vuelve a donde estabas")
 w.show_doc()
 w.show_tools()
 w.run_tool(next(t for t in H.tools() if t.key == "organizar"))
-check(w.stack.currentIndex() == 1 and w.thumbs.isVisible() is not None and w.b_tab.isChecked() and not w.b_tools.isChecked(),
+check(w.stack.currentIndex() == 1 and w.thumbs.isVisible() is not None and w.tabs.property("here") and not w.b_tools.isChecked(),
       "usar una herramienta en el PDF abierto")
 w.run_tool(next(t for t in H.tools() if t.key == "editar"))
 check(w.canvas.tool == "cambiar" and w.s["panel"], "«Editar un PDF» abre el panel Editar")
@@ -714,10 +714,11 @@ check("font-size: 16px" in app.styleSheet(), "letra más grande en la interfaz")
 pd.size.setCurrentIndex(pd.size.findData("normal"))
 check("font-size: 14px" in app.styleSheet(), "letra normal en la interfaz")
 pd.zoom.setCurrentIndex(pd.zoom.findData("100"))
-w.open_path(str(out), asked=True)
+w.open_path(str(out))
 check(w.canvas.fit is False and abs(w.canvas.zoom - 1) < .001, "abrir con zoom al 100 %")
 pd.zoom.setCurrentIndex(pd.zoom.findData("pagina"))
-w.open_path(str(out), asked=True)
+w.set_doc(None)
+w.open_path(str(out))
 check(w.canvas.fit == "pagina", "abrir con la página entera a la vista")
 pd.thumbs.setChecked(False)
 check(w.thumbs.isHidden() and not w.s["miniaturas"], "ocultar las miniaturas")
@@ -749,7 +750,7 @@ check(w.s["recientes"] == [], "borrar la lista de recientes")
 pd.copy.setChecked(True)
 orig = Path(os.environ["MODIFFICA_DATA"]) / "copia.pdf"
 orig.write_bytes(out.read_bytes())
-w.open_path(str(orig), asked=True)
+w.open_path(str(orig))
 w.doc.rotate({w.doc.pages[0]["key"]}, 90)
 w.save()
 w.doc.rotate({w.doc.pages[0]["key"]}, 90)
@@ -953,8 +954,14 @@ w.unica.pedido.connect(pedidos.append)
 w.unica.pedido.connect(w.bring_front)
 r_ = segundo()
 check(w.unica.escuchando() and r_ and pedidos == [[str(out)]], "el segundo Modiffica pasa el PDF al que ya está abierto", (w.unica.escuchando(), r_, pedidos))
-app.processEvents()
+while w.to_open:
+    app.processEvents()
 check(w.doc is not None and w.doc.path == str(out), "y el PDF se abre en la ventana que ya estaba abierta")
+with unica.turno():
+    cerrojo = unica.QLockFile(str(core.DATA / "arranque.lock"))
+    check(not cerrojo.tryLock(0), "dos Modiffica no arrancan a la vez")
+check(cerrojo.tryLock(0), "y al terminar uno, pasa el siguiente")
+cerrojo.unlock()
 w.unica.cerrar()
 check(not segundo(), "al reiniciar tras actualizar, la versión nueva sí abre su ventana")
 # Miniaturas: solo las de alrededor de lo que se ve; las lejanas se sueltan
@@ -992,6 +999,125 @@ w.canvas.set_zoom(1)
 esperar(0.5)
 check(all(it.detail is None for it in w.canvas.items.values()), "al volver al 100 % se suelta el trozo nítido")
 w.set_doc(None)
+# Pestañas: varios PDF a la vez, cada uno con sus cambios y por donde se quedó
+from PySide6.QtCore import QPoint, QPointF, QEvent  # noqa: E402
+from PySide6.QtGui import QMouseEvent  # noqa: E402
+from PySide6.QtWidgets import QFileDialog, QMessageBox  # noqa: E402
+w.resize(1280, 860)
+w.show()
+carpeta = Path(tempfile.mkdtemp(prefix="modiffica-pestanas-"))
+rutas = []
+for nombre_ in ("uno.pdf", "dos & tres.pdf", "cuatro.pdf"):
+    rutas.append(str(carpeta / nombre_))
+    largo.save(rutas[-1])
+
+
+def nombres():
+    return [w.doc_name(d) for d in w.docs]
+
+
+w.open_files(rutas)
+while w.to_open:
+    app.processEvents()
+esperar(.2)
+check(nombres() == ["uno.pdf", "dos & tres.pdf", "cuatro.pdf"] and w.tabs.count() == 3 and w.doc is w.docs[2] and w.tabs.currentIndex() == 2,
+      "cada PDF se abre en su pestaña", nombres())
+check(w.tabs.tabText(1) == "dos && tres.pdf", "un & en el nombre no se come la letra siguiente")
+w.open_path(rutas[0])
+check(len(w.docs) == 3 and w.doc is w.docs[0], "abrir uno que ya está abierto pasa a su pestaña")
+esperar(.2)
+w.canvas.set_zoom(1.5)
+w.canvas.go_to(40)
+w.canvas.verticalScrollBar().setValue(w.canvas.verticalScrollBar().value() + 200)
+sitio = w.canvas.mapToScene(0, 0)
+w.next_tab(1)
+esperar(.2)
+check(w.doc is w.docs[1] and w.canvas.current_index() == 0 and w.canvas.fit == w.s["zoom"], "Ctrl+Tab pasa a la siguiente, que está a su manera")
+w.next_tab(-1)
+w.next_tab(-1)
+w.next_tab(1)                                    # pasar deprisa no pierde por dónde iba
+esperar(.2)
+check((w.canvas.mapToScene(0, 0) - sitio).manhattanLength() < 3 and abs(w.canvas.zoom - 1.5) < .001 and w.page_box.text() == "41",
+      "al volver, sigue en la misma página y con el mismo zoom", (w.canvas.mapToScene(0, 0), sitio, w.page_box.text()))
+w.rotate(90)
+w.next_tab(1)
+check(w.docs[0].dirty and not w.doc.dirty and not w.b_undo.isEnabled() and w.tabs.tabText(0).endswith("●") and not w.tabs.tabText(1).endswith("●"),
+      "los cambios y el deshacer son de cada PDF")
+# texto a medio escribir al cambiar de pestaña: se queda en su PDF
+w.set_tool("texto")
+pag = w.canvas.items[w.doc.pages[0]["key"]]
+w.canvas.new_text(pag, QPointF(100, 100))
+w.canvas.editing["editor"].setPlainText("a medias")
+w.set_doc(w.docs[2])
+check([o_["text"] for o_ in w.docs[1].objects(w.docs[1].pages[0]["key"])] == ["a medias"] and not w.doc.dirty and w.docs[1].dirty,
+      "lo que se estaba escribiendo se queda en su PDF")
+# ratón
+def raton(tipo, boton, i):  # noqa: E302
+    p_ = QPointF(w.tabs.tabRect(i).center() - QPoint(20, 0))
+    app.sendEvent(w.tabs, QMouseEvent(tipo, p_, w.tabs.mapToGlobal(p_), boton, boton, Qt.NoModifier))
+
+
+w.show_home()
+check(not w.tabs.property("here") and w.tabs.currentIndex() == 2, "en el inicio ninguna pestaña sale elegida")
+raton(QEvent.MouseButtonPress, Qt.LeftButton, 2)
+raton(QEvent.MouseButtonRelease, Qt.LeftButton, 2)
+check(w.stack.currentIndex() == 1 and w.doc is w.docs[2], "un clic en la pestaña vuelve al PDF desde el inicio")
+raton(QEvent.MouseButtonPress, Qt.LeftButton, 0)
+raton(QEvent.MouseButtonRelease, Qt.LeftButton, 0)
+check(w.doc is w.docs[0] and w.tabs.currentIndex() == 0, "un clic en otra pestaña cambia de PDF")
+w.tabs.moveTab(0, 2)
+check(nombres() == ["dos & tres.pdf", "cuatro.pdf", "uno.pdf"] and w.tabs.currentIndex() == 2 and w.doc is w.docs[2], "arrastrar una pestaña cambia el orden", nombres())
+raton(QEvent.MouseButtonPress, Qt.MiddleButton, 1)
+raton(QEvent.MouseButtonRelease, Qt.MiddleButton, 1)
+check(nombres() == ["dos & tres.pdf", "uno.pdf"] and w.doc is w.docs[1] and w.tabs.count() == 2, "el botón central cierra esa pestaña y sigue la que se veía", nombres())
+# no se guarda encima de un PDF abierto en otra pestaña
+avisos, elegir, avisar_ = [], QFileDialog.getSaveFileName, QMessageBox.warning
+QFileDialog.getSaveFileName = lambda *a, **k: (rutas[1], "")
+QMessageBox.warning = lambda *a, **k: avisos.append(a[2])
+antes_ = Path(rutas[1]).read_bytes()
+check(not w.save_as() and avisos and Path(rutas[1]).read_bytes() == antes_, "no deja guardar encima de un PDF abierto en otra pestaña")
+QFileDialog.getSaveFileName, QMessageBox.warning = elegir, avisar_
+# con algo a medias, los PDF que llegan de fuera esperan
+app.setOverrideCursor(Qt.WaitCursor)
+w.open_files([rutas[2]])
+esperar(.4)
+check(len(w.docs) == 2 and w.to_open, "mientras se guarda o se exporta, un PDF nuevo espera")
+app.restoreOverrideCursor()
+esperar(.5)
+check(len(w.docs) == 3 and w.doc_name(w.doc) == "cuatro.pdf", "y se abre al terminar")
+# cerrar preguntando: se contesta pulsando el botón que toque
+from PySide6.QtCore import QTimer  # noqa: E402
+preguntas = []
+
+
+def contestar(*textos):
+    textos = list(textos)
+
+    def pulsa():
+        box = app.activeModalWidget()
+        if box is None:
+            return QTimer.singleShot(20, pulsa)
+        preguntas.append(box.text())
+        t_ = textos.pop(0)
+        if textos:
+            QTimer.singleShot(20, pulsa)
+        next(b_ for b_ in box.buttons() if b_.text() == t_).click()
+    QTimer.singleShot(0, pulsa)
+
+
+from modiffica.idioma import tr  # noqa: E402
+contestar(tr("No guardar"), tr("Cancelar"))
+check(not w.close() and len(w.docs) == 3 and "dos & tres.pdf" in preguntas[0] and "uno.pdf" in preguntas[1] and w.doc_name(w.doc) == "uno.pdf",
+      "al salir pregunta por cada PDF con cambios, y «Cancelar» no cierra nada", preguntas)
+contestar(tr("Guardar"))
+w.close_docs([w.docs[0]])
+check(nombres() == ["uno.pdf", "cuatro.pdf"] and "a medias" in pymupdf.open(rutas[1])[0].get_text() and w.doc_name(w.doc) == "uno.pdf",
+      "guardar al cerrar una pestaña que no se ve guarda ese PDF y no otro", nombres())
+contestar(tr("No guardar"))
+w.close_doc()
+check(nombres() == ["cuatro.pdf"] and w.doc is w.docs[0] and w.stack.currentIndex() == 1, "al cerrar la que se ve se pasa a la de al lado")
+w.close_doc()
+check(w.doc is None and not w.docs and w.tabs.isHidden() and w.stack.currentIndex() == 0, "al cerrar la última se vuelve al inicio")
 # Exportar con barra de progreso: se puede cancelar y no deja archivos a medias
 from modiffica import exportar  # noqa: E402
 carpeta = Path(tempfile.mkdtemp(prefix="modiffica-exportar-"))

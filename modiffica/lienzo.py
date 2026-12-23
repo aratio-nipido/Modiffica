@@ -233,6 +233,7 @@ class Canvas(QGraphicsView):
         self.placing, self.ghost = None, None     # herramienta «colocar»: imagen que se pone donde se hace clic (firma, marca…)
         self.field_boxes, self.field_edit, self.fields_cache = [], None, {}
         self.drawing, self.comments_cache = None, {}
+        self.placing_view = False                 # falta llevar el PDF recién puesto a su sitio (place_view)
         self.measure = None                       # la última medida: dict(page, kind, a, b, text, line, tag)
         self.setObjectName("desk")
         self.setScene(QGraphicsScene(self))
@@ -265,17 +266,34 @@ class Canvas(QGraphicsView):
     # ---------- documento ----------
     def set_doc(self, doc):
         self.finish_edit()
+        if self.doc and not self.placing_view:    # si no llegó a colocarse, vale lo que ya tuviera apuntado
+            top = self.mapToScene(self.viewport().rect().topLeft())
+            self.doc.view = dict(fit=self.fit, zoom=self.zoom, top=top)
         self.doc = doc
         self.clear_caches()
         self.current = -1
         start = self.win.s["zoom"]          # zoom al abrir, elegido en Preferencias
-        if start in ("ancho", "pagina"):
+        if doc and doc.view:                # ya estaba abierto en otra pestaña: como se dejó
+            self.fit, self.zoom = doc.view["fit"], doc.view["zoom"]
+        elif start in ("ancho", "pagina"):
             self.fit = start
         else:
             self.fit, self.zoom = False, int(start) / 100
         self.rebuild()
+        self.placing_view = bool(doc)
         if doc:
-            QTimer.singleShot(0, lambda: self.go_to(0))
+            QTimer.singleShot(0, lambda: self.place_view(doc))
+
+    def place_view(self, doc):
+        """Lleva el PDF recién puesto a la primera página o a donde se dejó al cambiar de pestaña."""
+        if self.doc is not doc or not self.placing_view:
+            return                          # mientras tanto se ha pasado a otro
+        self.placing_view = False
+        if not doc.view:
+            return self.go_to(0)
+        self.translate_view(doc.view["top"] - self.mapToScene(self.viewport().rect().topLeft()))
+        self.current = self.current_index()
+        self.page_changed.emit(self.current)
 
     def rebuild(self):
         keep = self.current_index()
