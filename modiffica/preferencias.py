@@ -282,8 +282,8 @@ class PrefsDialog(QDialog):
     # ---------- Guardar ----------
     def page_guardar(self):
         w, v, _g = self.page('Guardar')
-        self.copy = self.check_box(tr('Guardar una copia del PDF original antes de cambiarlo'), self.s["copia"],
-                                   lambda on: self.s.put("copia", on))
+        self.copy = self.check_box(tr('Guardar una copia del PDF original antes de cambiarlo'), self.s["copia_antes"],
+                                   lambda on: self.s.put("copia_antes", on))
         v.addWidget(self.copy)
         v.addWidget(label(tr('La primera vez que guardas cambios sobre un PDF, el original se queda al lado como «nombre (original).pdf». '
                              'Así siempre puedes volver atrás.'), "dim", True))

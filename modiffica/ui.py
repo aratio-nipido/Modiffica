@@ -1074,12 +1074,18 @@ class Window(QMainWindow):
         self.canvas.finish_edit()
         if not self.doc.path:
             return self.save_as()
+        if self.breaks_signature():
+            how = self.ask_signed(True)
+            if how != "guardar":
+                return how == "copia" and self.save_as(asked=True)
         return self.write(self.doc.path)
 
-    def save_as(self):
+    def save_as(self, asked=False):
         if not self.doc:
             return False
         self.canvas.finish_edit()
+        if not asked and self.breaks_signature() and self.ask_signed(False) != "guardar":
+            return False
         if self.doc.path:
             base = Path(self.doc.path)
             suggest = str(base.with_name(base.stem + tr(' (editado)') + ".pdf"))
@@ -1093,13 +1099,44 @@ class Window(QMainWindow):
             path += ".pdf"
         return self.write(path)
 
+    def untouched(self):
+        """El archivo ya está tal como se ve: no hace falta volver a escribirlo (y así no se estropea su firma digital).
+        Los que tenían contraseña sí se escriben, porque se guardan sin ella."""
+        d = self.doc
+        return bool(d.path) and not d.dirty and not d.locked and os.path.isfile(d.path)
+
+    def breaks_signature(self):
+        return self.doc.signed and not self.untouched()
+
+    def ask_signed(self, copy):
+        """Avisa de que la firma digital dejará de valer. Devuelve "guardar", "copia" o "" (cancelar)."""
+        box = QMessageBox(QMessageBox.Warning, core.APP, tr('Este PDF tiene una firma digital. Si guardas los cambios, la firma dejará de valer.'), parent=self)
+        if copy:
+            box.setInformativeText(tr('Para conservar el PDF firmado tal como está, guarda los cambios en una copia.'))
+        other = box.addButton(tr('Guardar en una copia…'), QMessageBox.AcceptRole) if copy else None
+        yes = box.addButton(tr('Guardar de todos modos'), QMessageBox.DestructiveRole if copy else QMessageBox.AcceptRole)
+        no = box.addButton(tr('Cancelar'), QMessageBox.RejectRole)
+        box.setDefaultButton(other or yes)
+        box.setEscapeButton(no)
+        box.exec()
+        hit = box.clickedButton()
+        return "guardar" if hit is yes else "copia" if copy and hit is other else ""
+
     def write(self, path):
         QApplication.setOverrideCursor(Qt.WaitCursor)
         self.statusBar().showMessage(tr('Guardando…'))
         QApplication.processEvents()             # que se vea el aviso antes de empezar
         try:
-            self.keep_copy(path)
-            self.doc.save(path)
+            same = os.path.isfile(path) and bool(self.doc.path) and os.path.isfile(self.doc.path) and os.path.samefile(path, self.doc.path)
+            if not (same and self.untouched()):
+                self.keep_copy(path)
+                if self.doc.signed and self.untouched():       # sin cambios: se copia tal cual y la firma sigue valiendo
+                    shutil.copy2(self.doc.path, path)
+                    self.doc.path = path
+                    self.doc.changed.emit("estado")
+                else:
+                    self.doc.save(path)
+                self.doc.copied = path       # lo que hay ahora en el archivo ya es de este Modiffica: no hace falta otra copia
         except PermissionError:
             QApplication.restoreOverrideCursor()
             QMessageBox.warning(self, core.APP, tr('No se pudo guardar: el archivo está abierto en otro programa o no tienes permiso. Ciérralo o usa «Guardar como».'))
@@ -1116,8 +1153,8 @@ class Window(QMainWindow):
         return True
 
     def keep_copy(self, path):
-        """Con la preferencia «copia», antes de cambiar un PDF por primera vez se guarda el original junto a él."""
-        if not self.s["copia"] or not os.path.isfile(path) or getattr(self.doc, "copied", None) == path:
+        """Con la preferencia «copia_antes», antes de cambiar un PDF por primera vez se guarda el original junto a él."""
+        if not self.s["copia_antes"] or not os.path.isfile(path) or getattr(self.doc, "copied", None) == path:
             return
         p = Path(path)
         dest = p.with_name(p.stem + ' (original)' + p.suffix)
@@ -1126,7 +1163,6 @@ class Window(QMainWindow):
             dest = p.with_name(f"{p.stem} (original {n}){p.suffix}")
             n += 1
         shutil.copy2(p, dest)
-        self.doc.copied = path
 
     def can_leave(self):
         self.canvas.finish_edit()

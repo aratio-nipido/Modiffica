@@ -333,6 +333,10 @@ TEXTOS = {
     # Versión de Microsoft Store
     "Esta es la versión de Microsoft Store: Windows la actualiza sola.": "This is the Microsoft Store version: Windows keeps it up to date.",
     "Abrir Microsoft Store": "Open Microsoft Store",
+    "Este PDF tiene una firma digital. Si guardas los cambios, la firma dejará de valer.":
+        "This PDF has a digital signature. If you save the changes, the signature will no longer be valid.",
+    "Para conservar el PDF firmado tal como está, guarda los cambios en una copia.": "To keep the signed PDF as it is, save the changes to a copy.",
+    "Guardar en una copia…": "Save to a copy…", "Guardar de todos modos": "Save anyway",
     "Contar este equipo": "Count this computer",
     "¿Contamos este equipo?": "Shall we count this computer?",
     "Así Adam puede saber en cuántos equipos se usa Modiffica. Es anónimo: no se envía tu nombre ni tus PDF.": "This tells Adam how many computers use Modiffica. It is anonymous: your name and your PDFs are not sent.",

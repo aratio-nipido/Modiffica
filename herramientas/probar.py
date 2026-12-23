@@ -695,7 +695,7 @@ w.hide()
 
 # Preferencias
 from modiffica import core, preferencias, ingles  # noqa: E402
-check(core.clean({"tema": "rosa", "zoom": "33", "letra": "grande", "al_abrir": "ultimo", "copia": "si"}) == {"letra": "grande", "al_abrir": "ultimo"},
+check(core.clean({"tema": "rosa", "zoom": "33", "letra": "grande", "al_abrir": "ultimo", "copia_antes": "si"}) == {"letra": "grande", "al_abrir": "ultimo"},
       "las preferencias guardadas con valores raros se ignoran")
 w.set_doc(None)
 pd = preferencias.PrefsDialog(w)
@@ -746,7 +746,8 @@ pd.remember.setChecked(True)
 pd.clear_recent()
 check(w.s["recientes"] == [], "borrar la lista de recientes")
 # copia del original al guardar encima
-pd.copy.setChecked(True)
+check(core.DEFAULTS["copia_antes"] and pd.copy.isChecked() and core.clean({"copia": False}) == {},
+      "guardar una copia del original viene activado, también para quien ya tenía Modiffica")
 orig = Path(os.environ["MODIFFICA_DATA"]) / "copia.pdf"
 orig.write_bytes(out.read_bytes())
 w.open_path(str(orig), asked=True)
@@ -757,7 +758,51 @@ w.save()
 kept = orig.with_name("copia (original).pdf")
 check(kept.read_bytes() == out.read_bytes() and not orig.with_name("copia (original 2).pdf").exists(),
       "guardar una copia del original (solo la primera vez)")
+check(w.doc.undo() and w.doc.dirty, "deshacer después de guardar deja cambios sin guardar")
+w.doc.redo()
+w.save()
 pd.copy.setChecked(False)
+# PDF con firma digital: avisa antes de guardar cambios; sin cambios, el archivo no se toca
+def firmado(path):  # noqa: E302
+    d = pymupdf.open(stream=src.tobytes(), filetype="pdf")
+    sig, field = d.get_new_xref(), d.get_new_xref()
+    d.update_object(sig, "<</Type/Sig/Filter/Adobe.PPKLite/ByteRange[0 1111111111 1111111111 1111111111]/Contents<" + "0" * 64 + ">>>")
+    d.update_object(field, f"<</FT/Sig/T(Firma)/V {sig} 0 R>>")
+    d.xref_set_key(d.pdf_catalog(), "AcroForm", f"<</SigFlags 3/Fields[{field} 0 R]>>")
+    data = d.tobytes()
+    a = data.index(b"0" * 64) - 1
+    b = a + 66
+    old = re.search(rb"/ByteRange\s*\[[^\]]*\]", data)[0]
+    new = b"/ByteRange[0 %d %d %d" % (a, b, len(data) - b)
+    path.write_bytes(data.replace(old, new + b" " * (len(old) - len(new) - 1) + b"]"))
+    return path.read_bytes()
+
+
+import re  # noqa: E402
+fpath = Path(os.environ["MODIFFICA_DATA"]) / "firmado.pdf"
+fdata = firmado(fpath)
+preguntas = []
+respuesta = ""
+ask_signed, w.ask_signed = w.ask_signed, lambda copy: preguntas.append(copy) or respuesta
+w.open_path(str(fpath))
+check(w.doc.signed and not D.is_signed(src.tobytes()), "reconocer un PDF con firma digital")
+check(w.save() and not preguntas and fpath.read_bytes() == fdata, "guardar sin cambios no toca el PDF firmado")
+w.doc.rotate({w.doc.pages[0]["key"]}, 90)
+check(not w.save() and preguntas == [True] and w.doc.dirty and fpath.read_bytes() == fdata, "al guardar cambios avisa, y cancelar no guarda")
+respuesta = "guardar"
+check(w.save() and len(preguntas) == 2 and not D.is_signed(fpath.read_bytes()), "guardar de todos modos")
+w.doc.rotate({w.doc.pages[0]["key"]}, 90)
+check(w.save() and len(preguntas) == 2, "y ya no vuelve a avisar")
+w.open_path(str(fpath))
+check(not w.doc.signed, "una firma que ya no valía no avisa")
+w.ask_signed = ask_signed
+# La letra al cambiar un texto
+from modiffica.core import guess_family as gf  # noqa: E402
+letras = {("Carlito", 4): "Calibri", ("DejaVuSans", 4): "Verdana", ("Inter-Regular", 4): "Arial", ("ArialMT", 0): "Arial", ("TimesNewRomanPSMT", 4): "Times New Roman",
+          ("CMR10", 4): "Times New Roman", ("DejaVuSerif", 4): "Times New Roman", ("Helvetica-Roman", 4): "Arial", ("DejaVuSansMono", 12): "Courier New",
+          ("MonotypeCorsiva", 4): "Arial", ("LiberationMono", 8): "Courier New"}
+check({k: gf(*k) for k in letras} == letras, "elegir la letra más parecida", {k: gf(*k) for k in letras})
+check(gf("Rara", 4, lambda: True) == "Times New Roman" and gf("Rara", 4, lambda: None) == "Arial", "con un nombre desconocido decide la propia fuente")
 # Actualizar
 class FakeUp:  # noqa: E301
     new = {"version": "9.9"}
