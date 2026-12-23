@@ -103,9 +103,24 @@ Name: "{autoprograms}\Modiffica"; Filename: "{app}\python\pythonw.exe"; Paramete
 Name: "{autodesktop}\Modiffica"; Filename: "{app}\python\pythonw.exe"; Parameters: "-s ""{app}\Modiffica.pyw"""; WorkingDir: "{app}"; IconFilename: "{app}\modiffica.ico"; AppUserModelID: "TallerAdam.Modiffica"; Tasks: escritorio
 
 [Registry]
+; «Abrir con»: nombre e icono propios, porque el programa que arranca es pythonw.exe y si no Windows enseña «Python».
+; Los mismos datos están en modiffica/predeterminado.py (el CI comprueba que coinciden).
 Root: HKCU; Subkey: "Software\Classes\TallerAdam.Modiffica.PDF"; ValueType: string; ValueData: "PDF (Modiffica)"; Flags: uninsdeletekey; Tasks: abrircon
 Root: HKCU; Subkey: "Software\Classes\TallerAdam.Modiffica.PDF\DefaultIcon"; ValueType: string; ValueData: "{app}\modiffica.ico"; Tasks: abrircon
 Root: HKCU; Subkey: "Software\Classes\TallerAdam.Modiffica.PDF\shell\open\command"; ValueType: string; ValueData: """{app}\python\pythonw.exe"" -s ""{app}\Modiffica.pyw"" ""%1"""; Tasks: abrircon
+Root: HKCU; Subkey: "Software\Classes\TallerAdam.Modiffica.PDF"; ValueType: string; ValueName: "AppUserModelID"; ValueData: "TallerAdam.Modiffica"; Tasks: abrircon
+Root: HKCU; Subkey: "Software\Classes\TallerAdam.Modiffica.PDF\shell\open"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "Modiffica"; Tasks: abrircon
+Root: HKCU; Subkey: "Software\Classes\TallerAdam.Modiffica.PDF\Application"; ValueType: string; ValueName: "ApplicationName"; ValueData: "Modiffica"; Tasks: abrircon
+Root: HKCU; Subkey: "Software\Classes\TallerAdam.Modiffica.PDF\Application"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "Editor de PDF gratis de TallerAdam"; Tasks: abrircon
+Root: HKCU; Subkey: "Software\Classes\TallerAdam.Modiffica.PDF\Application"; ValueType: string; ValueName: "ApplicationCompany"; ValueData: "TallerAdam"; Tasks: abrircon
+Root: HKCU; Subkey: "Software\Classes\TallerAdam.Modiffica.PDF\Application"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: "{app}\modiffica.ico"; Tasks: abrircon
+Root: HKCU; Subkey: "Software\Classes\TallerAdam.Modiffica.PDF\Application"; ValueType: string; ValueName: "AppUserModelID"; ValueData: "TallerAdam.Modiffica"; Tasks: abrircon
+; Para que Windows lo ofrezca en Aplicaciones predeterminadas (elegirlo solo puede hacerlo la persona).
+Root: HKCU; Subkey: "Software\Classes\TallerAdam.Modiffica.PDF\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "Modiffica"; Tasks: abrircon
+Root: HKCU; Subkey: "Software\Classes\TallerAdam.Modiffica.PDF\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "Editor de PDF gratis de TallerAdam"; Tasks: abrircon
+Root: HKCU; Subkey: "Software\Classes\TallerAdam.Modiffica.PDF\Capabilities"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: "{app}\modiffica.ico"; Tasks: abrircon
+Root: HKCU; Subkey: "Software\Classes\TallerAdam.Modiffica.PDF\Capabilities\FileAssociations"; ValueType: string; ValueName: ".pdf"; ValueData: "TallerAdam.Modiffica.PDF"; Tasks: abrircon
+Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "Modiffica"; ValueData: "Software\Classes\TallerAdam.Modiffica.PDF\Capabilities"; Flags: uninsdeletevalue; Tasks: abrircon
 Root: HKCU; Subkey: "Software\Classes\.pdf\OpenWithProgids"; ValueType: string; ValueName: "TallerAdam.Modiffica.PDF"; ValueData: ""; Flags: uninsdeletevalue; Tasks: abrircon
 
 [Run]

@@ -8,7 +8,7 @@ from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QColorDialog, QDialog, QFileDialog, QGridLayout, QHBoxLayout,
                                QMessageBox, QPushButton, QScrollArea, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
-from . import core, familia, idioma, style
+from . import core, familia, idioma, predeterminado, style
 from .idioma import tr, trf
 from .piezas import button, combo, label, row
 
@@ -135,6 +135,14 @@ class PrefsDialog(QDialog):
         self.welcome = self.check_box(tr('Mostrar la barra de bienvenida en el inicio (con el buscador de herramientas)'), self.s["bienvenida"],
                                       self.win.show_welcome)
         v.addWidget(self.welcome)
+        if predeterminado.posible():
+            v.addSpacing(14)
+            v.addWidget(label(tr('Abrir los PDF con Modiffica'), "h2"))
+            self.default_msg = label("", "dim", True)
+            self.b_default = button(tr('Abrir siempre los PDF con Modiffica…'), self.make_default)
+            v.addWidget(self.default_msg)
+            v.addLayout(row(self.b_default, None))
+            self.default_refresh()
         v.addSpacing(14)
         v.addWidget(label(tr('Archivos recientes'), "h2"))
         self.remember = self.check_box(tr('Recordar los PDF que abro (lista de Recientes)'), self.s["guardar_recientes"],
@@ -145,6 +153,17 @@ class PrefsDialog(QDialog):
         v.addLayout(row(self.b_clear, self.clear_msg, None))
         v.addStretch()
         return w
+
+    def make_default(self):
+        dlg = predeterminado.Aviso(self.win, self)
+        dlg.finished.connect(self.default_refresh)
+        dlg.open()
+
+    def default_refresh(self, *_):
+        on = predeterminado.es_predeterminado()
+        self.default_msg.setText(tr('Los PDF de este equipo ya se abren con Modiffica.') if on else
+                                 tr('Ahora los PDF se abren con otro programa.'))
+        self.b_default.setVisible(not on)
 
     def lang_changed(self):
         self.s.put("idioma", self.lang.currentData())
