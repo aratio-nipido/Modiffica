@@ -79,18 +79,28 @@ public static class AbrirCon {
   }
 }
 "@
-"Lista «Abrir con» de los PDF: " + [AbrirCon]::Abrir("Modiffica", (Get-Item $pdf).FullName)
-"Con un PDF: " + (Ventana "*prueba de*")
-if (Test-Path "$env:LOCALAPPDATA\Packages\$family\LocalCache\Roaming\Modiffica\errores.log") { Get-Content "$env:LOCALAPPDATA\Packages\$family\LocalCache\Roaming\Modiffica\errores.log"; throw "Modiffica ha anotado errores" }
-#TEMPORAL
-Start-Sleep 6
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-$b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
-$bmp = New-Object Drawing.Bitmap $b.Width, $b.Height
-[Drawing.Graphics]::FromImage($bmp).CopyFromScreen(0, 0, 0, 0, $bmp.Size)
-$bmp.Save("$tmp\c.jpg", [Drawing.Imaging.ImageFormat]::Jpeg)
-"CAPTURA " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$tmp\c.jpg"))
-#FIN
-Get-Process pythonw -ErrorAction SilentlyContinue | Stop-Process -Force
-powershell -NoProfile -Command "Get-AppxPackage '$($id.nombre)' | Remove-AppxPackage"
-exit 0
+
+function Rastro($que) {
+  "=== $que"
+  $seen = @{}
+  $fin = (Get-Date).AddSeconds(9)
+  while ((Get-Date) -lt $fin) { Get-CimInstance Win32_Process -Filter "Name='Modiffica.exe' or Name='pythonw.exe'" | ForEach-Object { $seen["$($_.ProcessId) $($_.CommandLine)"] = 1 } }
+  $seen.Keys | ForEach-Object { "  $_" }
+  Get-Process pythonw -ErrorAction SilentlyContinue | ForEach-Object { "  VENTANA $($_.Id) $($_.MainWindowTitle)" }
+  Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+  $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $bmp = New-Object Drawing.Bitmap $b.Width, $b.Height
+  [Drawing.Graphics]::FromImage($bmp).CopyFromScreen(0, 0, 0, 0, $bmp.Size)
+  $bmp.Save("$tmp\c.jpg", [Drawing.Imaging.ImageFormat]::Jpeg)
+  "CAPTURA " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$tmp\c.jpg"))
+}
+function Cerrar { Get-Process pythonw -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2 }
+$exe = (powershell -NoProfile -Command "(Get-AppxPackage '$($id.nombre)').InstallLocation").Trim() + "\Modiffica.exe"
+$pub = "C:\Users\Public\Documents\prueba de ñandú.pdf"; Copy-Item $pdf $pub
+[AbrirCon]::Abrir("Modiffica", (Get-Item $pdf).FullName); Rastro "abierto ya, Temp, Abrir con"
+Cerrar; [AbrirCon]::Abrir("Modiffica", (Get-Item $pdf).FullName); Rastro "cerrado, Temp, Abrir con"
+Cerrar; [AbrirCon]::Abrir("Modiffica", $pub); Rastro "cerrado, Public, Abrir con"
+[AbrirCon]::Abrir("Modiffica", $pub); Rastro "abierto, Public, Abrir con"
+Cerrar; try { Start-Process $exe -ArgumentList "`"$pub`"" } catch { "$_" }; Rastro "cerrado, Public, exe directo"
+Get-Content "$env:LOCALAPPDATA\Packages\$family\LocalCache\Roaming\Modiffica\errores.log" -ErrorAction SilentlyContinue
+exit 1
