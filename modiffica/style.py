@@ -309,7 +309,7 @@ QToolTip { background: %(panel)s; color: %(text)s; border: 1px solid %(line)s; }
 #files::item { padding: 6px 4px; }
 #emptylist { background: %(panel)s; border: 2px dashed %(line)s; border-radius: 12px; padding: 30px; }
 #combine { background: %(panel)s; border: 1px solid %(line)s; border-radius: 10px; padding: 4px; }
-#combine::item { padding: 7px; border-radius: 6px; } #combine::item:selected { background: %(sel)s; }
+#combine::item { padding: 7px; border-radius: 6px; } #combine::item:selected { background: %(sel)s; color: %(text)s; }
 #drop { border: 2px dashed %(line)s; border-radius: 16px; background: %(panel)s; }
 #recent { background: transparent; border: 1px solid transparent; text-align: left; padding: 8px 12px; border-radius: 8px; }
 #recent:hover { background: %(hover)s; } #recent:focus { border-color: %(accent)s; }

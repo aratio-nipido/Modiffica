@@ -10,6 +10,7 @@ Editor de PDF gratuito para Windows 10/11, de la familia **TallerAdam** (como [A
 - inserta imágenes, muévelas y cámbiales el tamaño, y reemplaza o mueve las que ya trae el PDF;
 - rellena formularios y firma, añade comentarios, dibujos y sellos, y mide distancias y áreas;
 - exporta a Word, texto o imágenes;
+- convierte a solo texto PDF, Word, PowerPoint, Excel, OpenDocument, RTF, páginas web, correos y libros, sin imágenes ni relleno;
 - gira, borra y reordena páginas;
 - pon encabezado y pie de página (con número de página, total y fecha) y marcas de agua;
 - deshaz/rehaz, guarda e imprime;
@@ -51,7 +52,7 @@ pip install --no-deps pymupdf==2.3
 python Modiffica.pyw
 ```
 
-- `modiffica/` es el código (Python + PySide6). `documento.py` guarda el PDF y sus cambios; `lienzo.py` es la zona de las páginas; `ui.py` la ventana; `inicio.py` la pantalla de inicio, el Menú y Combinar; `panel.py` el panel «Editar» de la derecha; `preferencias.py` la ventana de Preferencias; `encabezado.py` y `marca.py` sus ventanas.
+- `modiffica/` es el código (Python + PySide6). `documento.py` guarda el PDF y sus cambios; `lienzo.py` es la zona de las páginas; `ui.py` la ventana; `inicio.py` la pantalla de inicio, el Menú y Combinar; `panel.py` el panel «Editar» de la derecha; `preferencias.py` la ventana de Preferencias; `encabezado.py` y `marca.py` sus ventanas; `leer.py` saca el texto de cualquier archivo y `solotexto.py` es su ventana.
 - `instalador/` y `.github/workflows/compilar.yml` crean el instalador en GitHub Actions (Windows).
 - `instalador/tienda/` y `herramientas/hacer_tienda.ps1` crean el paquete para Microsoft Store (`Modiffica-tienda.msix`, en Actions → Artifacts). Los datos de `identidad.json` son los que da Partner Center al reservar el nombre.
 - `herramientas/probar.py` prueba lo esencial (abrir, editar, guardar) sin abrir ventanas; GitHub Actions lo pasa antes de crear el instalador.
