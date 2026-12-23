@@ -125,34 +125,6 @@ jobs:
           if (Test-Path "HKCU:\Software\Classes\TallerAdam.Modiffica.PDF") { Write-Error "Al desinstalar queda Modiffica en «Abrir con»."; exit 1 }
           if ((Get-Item "HKCU:\Software\RegisteredApplications").Property -contains "Modiffica") { Write-Error "Al desinstalar queda Modiffica en Aplicaciones predeterminadas."; exit 1 }
 
-      - name: TEMPORAL capturas
-        shell: pwsh
-        continue-on-error: true
-        run: |
-          $dir = "$env:LOCALAPPDATA\Programs\Modiffica"
-          Start-Process dist\Instalar-Modiffica.exe -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait
-          $env:MODIFFICA_DATA = "$env:RUNNER_TEMP\datos-instalado"
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          function Foto($n) {
-            $r = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-            $b = New-Object System.Drawing.Bitmap $r.Width, $r.Height
-            [System.Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size)
-            $m = New-Object System.IO.MemoryStream
-            $b.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg)
-            $s = [Convert]::ToBase64String($m.ToArray())
-            for ($i = 0; $i -lt $s.Length; $i += 4000) { "FOTO $n " + $s.Substring($i, [Math]::Min(4000, $s.Length - $i)) }
-          }
-          (Get-ComputerInfo).OsName; [Environment]::OSVersion.Version.ToString()
-          & "$dir\python\python.exe" -s -c "import sys; sys.path.insert(0, r'$dir'); from modiffica import predeterminado as P; P.abrir_windows()"
-          Start-Sleep 15; Foto ajustes
-          Add-Type 'using System; using System.Runtime.InteropServices; public class R { [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e); }'
-          function Clic($x, $y) { [R]::SetCursorPos($x, $y) | Out-Null; Start-Sleep 1; [R]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [R]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 5 }
-          Clic 600 229; Foto elegir
-          Clic 500 298; Foto marcado
-          Clic 615 666; Foto final
-          & "$dir\python\python.exe" -s -c "import sys; sys.path.insert(0, r'$dir'); from modiffica import predeterminado as P; print('tras elegirlo:', P.es_predeterminado())"
-          (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.pdf\UserChoice" -ErrorAction SilentlyContinue).ProgId
-
       - uses: actions/upload-artifact@v7
         with:
           name: Modiffica-windows
