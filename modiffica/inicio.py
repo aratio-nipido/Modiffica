@@ -109,7 +109,7 @@ class Home(QWidget):
         side = QWidget()
         side.setObjectName("homeside")
         side.setAttribute(Qt.WA_StyledBackground)
-        side.setMinimumWidth(232)              # crece un poco con la letra grande (Preferencias)
+        side.setMinimumWidth(260)              # que quepan en una línea la versión y el engranaje; crece un poco con la letra grande
         side.setMaximumWidth(290)
         side.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Preferred)
         sv = QVBoxLayout(side)
@@ -141,7 +141,13 @@ class Home(QWidget):
         sv.addStretch()
         brand = label(trf('{0} · de {1}', core.APP + " " + core.VERSION, core.BRAND), "dim", True)
         brand.setContentsMargins(8, 0, 0, 0)
-        sv.addWidget(brand)
+        self.gear = win.tool_button("ajustes", tr('Preferencias'), win.open_settings, key="Ctrl+K")
+        self.gear.setObjectName("homegear")
+        self.gear.setAccessibleName(tr('Preferencias'))
+        foot = row(brand)
+        foot.setStretch(0, 1)
+        foot.addWidget(self.gear, 0, Qt.AlignVCenter)
+        sv.addLayout(foot)
         h.addWidget(side)
 
         # ----- zona principal -----
@@ -433,7 +439,8 @@ class CombineDialog(QDialog):
 
 
 def build_top(win):
-    """Barra de arriba, siempre visible: Menú, Inicio, una pestaña por PDF abierto, Crear… y a la derecha Actualizar y Ajustes."""
+    """Barra de arriba, siempre visible: Menú, Inicio, una pestaña por PDF abierto, Crear… y a la derecha Actualizar y,
+    fuera del inicio (que lo tiene abajo a la izquierda), el engranaje de Preferencias."""
     bar = QWidget()
     bar.setObjectName("top")
     bar.setAttribute(Qt.WA_StyledBackground)

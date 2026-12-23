@@ -935,17 +935,39 @@ sp.finish()
 otra.close()
 check(arranque.toca({"version_vista": ""}) and not arranque.toca({"version_vista": "1.0"}),
       "la animación toca solo si nunca se ha abierto Modiffica")
-# El programa entero, dos veces seguidas con los mismos ajustes: el logo sale solo la primera.
+# El programa entero: el idioma y el logo salen solo la primera vez. Imprime lo que ha salido, el idioma, un texto de la ventana y el ajuste.
 import subprocess  # noqa: E402
 abrir = [sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv.pop(1)); from PySide6.QtCore import QTimer; "
-         "from modiffica import arranque, ui; antes, salidas = arranque.start, []; "
-         "arranque.start = lambda: salidas.append(1) or antes(); Win = ui.Window; "
-         "ui.Window = lambda: (lambda w: QTimer.singleShot(0, lambda: QTimer.singleShot(3000, w.close)) or w)(Win()); "
-         "ui.main(); print('logo', len(salidas))", str(Path(__file__).resolve().parent.parent)]
+         "pulsa = sys.argv.pop(1); from modiffica import arranque, core, elegir_idioma, idioma, ui; antes, salidas, ventana = arranque.start, [], []; "
+         "arranque.start = lambda: salidas.append('logo') or antes(); Win = ui.Window; "
+         "ui.Window = lambda: (lambda w: ventana.append(w.home.go.text().replace(' ', '_')) or QTimer.singleShot(0, lambda: QTimer.singleShot(3000, w.close)) or w)(Win()); "
+         "D = elegir_idioma.Pregunta; elegir_idioma.Pregunta = lambda: (lambda d: QTimer.singleShot(300, lambda: (salidas.append('idioma'), "
+         "d.picks[pulsa].click() if pulsa else d.reject())) or d)(D()); "
+         "ui.main(); print(*salidas, idioma.LANG, ventana[0], core.Settings()['idioma'])", str(Path(__file__).resolve().parent.parent)]
 aparte = dict(os.environ, MODIFFICA_DATA=tempfile.mkdtemp(prefix="modiffica-arranque-"))
-veces = [subprocess.run(abrir, env=aparte, capture_output=True, text=True, timeout=60) for _ in range(2)]
-check([v.stdout.strip() for v in veces] == ["logo 1", "logo 0"], "la animación del logo sale la primera vez que se abre y luego ya no",
-      [(v.stdout, v.stderr) for v in veces])
+def arrancar(datos, pulsa=""):
+    v = subprocess.run([*abrir, pulsa], env=datos, capture_output=True, text=True, timeout=60, encoding="utf-8")
+    return v.stdout.strip() or v.stderr
+
+
+veces = [arrancar(aparte, "en"), arrancar(aparte)]
+check(veces == ["idioma logo en Open_a_PDF en", "en Open_a_PDF en"],
+      "la primera vez pregunta el idioma y luego sale el logo, todo ya en ese idioma; después, ni una cosa ni la otra", veces)
+veces = [arrancar(dict(os.environ, MODIFFICA_DATA=tempfile.mkdtemp(prefix="modiffica-arranque-")), "es")]
+check(veces == ["idioma logo es Abrir_un_PDF es"], "también en español", veces)
+aparte = dict(os.environ, MODIFFICA_DATA=tempfile.mkdtemp(prefix="modiffica-arranque-"))
+veces = [arrancar(aparte), arrancar(aparte)]
+check(veces[0].startswith("idioma logo ") and veces[0].endswith(" auto") and veces[1] == veces[0][len("idioma logo "):],
+      "si se cierra sin elegir, Modiffica se abre igual en el idioma de Windows y no vuelve a preguntar", veces)
+from modiffica import elegir_idioma  # noqa: E402
+check(not elegir_idioma.toca({"version_vista": "1.5", "idioma": "auto"}) and not elegir_idioma.toca({"version_vista": "", "idioma": "es"}),
+      "a quien ya usaba Modiffica no se le pregunta")
+check(all(n_ in ingles.TEXTOS for n_ in [a_[0] for a_ in style.ACCENTS.values()] + [n_ for n_, _c in relleno.INK]), "los nombres de los colores están traducidos")
+w.show_home()
+check(not w.home.gear.isHidden() and w.b_settings.isHidden(), "en el inicio, el engranaje está abajo a la izquierda y no se repite arriba")
+w.show_tools()
+check(not w.b_settings.isHidden(), "fuera del inicio, el engranaje sigue arriba a la derecha")
+w.show_home()
 # Aviso «Más programas de Adam»
 from modiffica import familia  # noqa: E402
 w.show()

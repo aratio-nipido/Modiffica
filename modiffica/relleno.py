@@ -13,7 +13,7 @@ from .idioma import tr
 from .piezas import button, label, row
 
 FOLDER = core.DATA / "firmas"
-INK = [(tr('Negro'), "#111111"), (tr('Azul'), "#1A3C8F")]
+INK = [('Negro', "#111111"), ('Azul', "#1A3C8F")]          # el nombre se traduce al enseñarlo
 # Letras de Windows que parecen escritas a mano (se usan las que haya).
 HANDS = ["Segoe Script", "Ink Free", "Lucida Handwriting", "Segoe Print", "Brush Script MT", "Gabriola", "Mistral", "Freestyle Script"]
 
@@ -304,7 +304,7 @@ class SignatureDialog(QDialog):
         self.raw = None
 
         self.ink = QComboBox()
-        for name, color in INK:
+        for name, color in ((tr(n), c) for n, c in INK):
             self.ink.addItem(name, color)
         self.ink.currentIndexChanged.connect(self.recolor)
         self.keep = QCheckBox(tr('Guardarla para la próxima vez'))

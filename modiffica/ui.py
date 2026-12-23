@@ -1306,6 +1306,7 @@ class Window(QMainWindow):
         """0 inicio, 1 el PDF, 2 «Todas las herramientas». La barra de bienvenida solo sale en el inicio."""
         self.stack.setCurrentIndex(i)
         self.b_home.setChecked(i == 0)
+        self.b_settings.setVisible(i != 0)       # en el inicio, el engranaje está abajo a la izquierda
         self.tabs.show_as(self.docs.index(self.doc) if self.doc else -1, i == 1)
         self.b_tools.setChecked(i == 2)
         self.welcome.setVisible(i == 0 and self.s["bienvenida"])
@@ -1535,9 +1536,11 @@ def main():
     app.setOrganizationName(core.BRAND)
     app.setStyle("Fusion")
     from PySide6.QtCore import QLibraryInfo, QTranslator
-    qt_tr = QTranslator(app)                 # botones y ventanas propias de Qt (p. ej. elegir color) en el idioma elegido
-    if qt_tr.load(f"qtbase_{idioma.LANG}", QLibraryInfo.path(QLibraryInfo.TranslationsPath)):
-        app.installTranslator(qt_tr)
+
+    def poner_qt():                          # botones y ventanas propias de Qt (p. ej. elegir color) en el idioma elegido
+        qt_tr = QTranslator(app)
+        if qt_tr.load(f"qtbase_{idioma.LANG}", QLibraryInfo.path(QLibraryInfo.TranslationsPath)):
+            app.installTranslator(qt_tr)
     unica = None
     try:
         from . import unica as U
@@ -1557,7 +1560,10 @@ def main():
         def wait(files):
             early.extend(files)
         unica.pedido.connect(wait)
-    from . import arranque
+    from . import arranque, elegir_idioma
+    if elegir_idioma.toca(core.Settings()):
+        elegir_idioma.preguntar()                 # antes que nada: la animación y la ventana ya salen en el idioma elegido
+    poner_qt()
     # La primera vez, el logo sale antes que la ventana, que se prepara mientras se mueve. Las demás, la ventana directamente.
     splash = arranque.start() if arranque.toca(core.Settings()) else None
     w = Window()

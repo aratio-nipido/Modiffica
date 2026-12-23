@@ -2,7 +2,6 @@ import re
 from PySide6.QtCore import QByteArray, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
-from .idioma import tr
 
 THEMES = {
     "oscuro": dict(bg="#101314", panel="#191E20", side="#0B0D0E", text="#ECF0F0", dim="#98A4A6", line="#2B3336",
@@ -10,11 +9,11 @@ THEMES = {
     "claro": dict(bg="#F1F3F3", panel="#FFFFFF", side="#E5E9E9", text="#161B1C", dim="#586568", line="#CFD7D8",
                   field="#FFFFFF", hover="#E9EEEE", bad="#B3301F", good="#16794A"),
 }
-# nombre, color, al pasar el ratón, texto encima
+# nombre (se traduce al enseñarlo), color, al pasar el ratón, texto encima
 ACCENTS = {
-    "mango": (tr('Mango'), "#F0A53A", "#FFBA57", "#231500"), "turquesa": (tr('Turquesa'), "#2EC4B6", "#4FDACD", "#00211E"),
-    "azul": (tr('Azul'), "#4C8DFF", "#6FA4FF", "#00102E"), "violeta": (tr('Violeta'), "#A884FF", "#BDA1FF", "#180040"),
-    "coral": (tr('Coral'), "#FF7A66", "#FF9685", "#300700"),
+    "mango": ('Mango', "#F0A53A", "#FFBA57", "#231500"), "turquesa": ('Turquesa', "#2EC4B6", "#4FDACD", "#00211E"),
+    "azul": ('Azul', "#4C8DFF", "#6FA4FF", "#00102E"), "violeta": ('Violeta', "#A884FF", "#BDA1FF", "#180040"),
+    "coral": ('Coral', "#FF7A66", "#FF9685", "#300700"),
 }
 
 
@@ -280,6 +279,9 @@ QToolTip { background: %(panel)s; color: %(text)s; border: 1px solid %(line)s; }
 #homenav { background: transparent; border: 1px solid transparent; text-align: left; padding: 8px 12px; border-radius: 8px; }
 #homenav:hover { background: %(hover)s; } #homenav:checked { background: %(sel)s; font-weight: 600; }
 #homenav:focus { border-color: %(accent)s; }
+#homegear { background: transparent; border: 1px solid transparent; border-radius: 8px; padding: 6px; }
+#homegear:hover { background: %(hover)s; } #homegear:focus { border-color: %(accent)s; }
+#langpick { font-size: 16px; font-weight: 600; padding: 14px 10px; border-radius: 10px; }
 #sidehead { font-weight: 700; padding: 4px 12px; }
 #sidelink { background: transparent; border: 1px solid transparent; text-align: left; padding: 8px 12px; border-radius: 8px; color: %(accent)s; }
 #sidelink:hover { background: %(hover)s; } #sidelink:focus { border-color: %(accent)s; }

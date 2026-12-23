@@ -34,6 +34,12 @@ LANG = _wanted()
 _TEXTOS = _load(LANG)
 
 
+def usar(lang):
+    """Cambia el idioma de lo que se construya a partir de ahora (antes de crear la ventana)."""
+    global LANG, _TEXTOS
+    LANG, _TEXTOS = lang, _load(lang)
+
+
 def tr(text):
     return _TEXTOS.get(text, text)
 
