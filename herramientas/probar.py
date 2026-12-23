@@ -86,7 +86,7 @@ app.installEventFilter(sueltas)
 w = ui.Window()
 app.removeEventFilter(sueltas)
 check(not sueltas.vistas, "preparar la ventana no abre ventanitas sueltas", sueltas.vistas)
-w.open_path(str(out), asked=True)
+w.open_path(str(out))
 check(w.doc is not None and len(w.doc.pages) == 2, "abrir en la ventana")
 
 # Crear y combinar
@@ -121,7 +121,7 @@ w.home.fill_extra()
 w.home.show_section("carpeta:" + str(out.parent))
 check(w.home.list.topLevelItemCount() >= 1, "ver los PDF de una carpeta añadida")
 w.new_doc(D.blank_pdf(), "Documento.pdf")
-check(w.doc is not None and w.doc.dirty and w.doc.path is None and w.b_tab.text(), "un PDF nuevo se abre sin guardar")
+check(w.doc is not None and w.doc.dirty and w.doc.path is None and w.tabs.tabText(0), "un PDF nuevo se abre sin guardar")
 w.show_home()
 check(w.stack.currentIndex() == 0 and w.doc is not None, "ir al inicio sin cerrar el PDF")
 w.b_menu.menu().aboutToShow.emit()
@@ -387,7 +387,7 @@ check(w.stack.currentIndex() == 0, "«Cerrar» vuelve a donde estabas")
 w.show_doc()
 w.show_tools()
 w.run_tool(next(t for t in H.tools() if t.key == "organizar"))
-check(w.stack.currentIndex() == 1 and w.thumbs.isVisible() is not None and w.b_tab.isChecked() and not w.b_tools.isChecked(),
+check(w.stack.currentIndex() == 1 and w.thumbs.isVisible() is not None and w.tabs.property("here") and not w.b_tools.isChecked(),
       "usar una herramienta en el PDF abierto")
 w.run_tool(next(t for t in H.tools() if t.key == "editar"))
 check(w.canvas.tool == "cambiar" and w.s["panel"], "«Editar un PDF» abre el panel Editar")
@@ -695,7 +695,7 @@ w.hide()
 
 # Preferencias
 from modiffica import core, preferencias, ingles  # noqa: E402
-check(core.clean({"tema": "rosa", "zoom": "33", "letra": "grande", "al_abrir": "ultimo", "copia": "si"}) == {"letra": "grande", "al_abrir": "ultimo"},
+check(core.clean({"tema": "rosa", "zoom": "33", "letra": "grande", "al_abrir": "ultimo", "copia_antes": "si"}) == {"letra": "grande", "al_abrir": "ultimo"},
       "las preferencias guardadas con valores raros se ignoran")
 w.set_doc(None)
 pd = preferencias.PrefsDialog(w)
@@ -714,10 +714,11 @@ check("font-size: 16px" in app.styleSheet(), "letra más grande en la interfaz")
 pd.size.setCurrentIndex(pd.size.findData("normal"))
 check("font-size: 14px" in app.styleSheet(), "letra normal en la interfaz")
 pd.zoom.setCurrentIndex(pd.zoom.findData("100"))
-w.open_path(str(out), asked=True)
+w.open_path(str(out))
 check(w.canvas.fit is False and abs(w.canvas.zoom - 1) < .001, "abrir con zoom al 100 %")
 pd.zoom.setCurrentIndex(pd.zoom.findData("pagina"))
-w.open_path(str(out), asked=True)
+w.set_doc(None)
+w.open_path(str(out))
 check(w.canvas.fit == "pagina", "abrir con la página entera a la vista")
 pd.thumbs.setChecked(False)
 check(w.thumbs.isHidden() and not w.s["miniaturas"], "ocultar las miniaturas")
@@ -746,10 +747,11 @@ pd.remember.setChecked(True)
 pd.clear_recent()
 check(w.s["recientes"] == [], "borrar la lista de recientes")
 # copia del original al guardar encima
-pd.copy.setChecked(True)
+check(core.DEFAULTS["copia_antes"] and pd.copy.isChecked() and core.clean({"copia": False}) == {},
+      "guardar una copia del original viene activado, también para quien ya tenía Modiffica")
 orig = Path(os.environ["MODIFFICA_DATA"]) / "copia.pdf"
 orig.write_bytes(out.read_bytes())
-w.open_path(str(orig), asked=True)
+w.open_path(str(orig))
 w.doc.rotate({w.doc.pages[0]["key"]}, 90)
 w.save()
 w.doc.rotate({w.doc.pages[0]["key"]}, 90)
@@ -757,7 +759,51 @@ w.save()
 kept = orig.with_name("copia (original).pdf")
 check(kept.read_bytes() == out.read_bytes() and not orig.with_name("copia (original 2).pdf").exists(),
       "guardar una copia del original (solo la primera vez)")
+check(w.doc.undo() and w.doc.dirty, "deshacer después de guardar deja cambios sin guardar")
+w.doc.redo()
+w.save()
 pd.copy.setChecked(False)
+# PDF con firma digital: avisa antes de guardar cambios; sin cambios, el archivo no se toca
+def firmado(path):  # noqa: E302
+    d = pymupdf.open(stream=src.tobytes(), filetype="pdf")
+    sig, field = d.get_new_xref(), d.get_new_xref()
+    d.update_object(sig, "<</Type/Sig/Filter/Adobe.PPKLite/ByteRange[0 1111111111 1111111111 1111111111]/Contents<" + "0" * 64 + ">>>")
+    d.update_object(field, f"<</FT/Sig/T(Firma)/V {sig} 0 R>>")
+    d.xref_set_key(d.pdf_catalog(), "AcroForm", f"<</SigFlags 3/Fields[{field} 0 R]>>")
+    data = d.tobytes()
+    a = data.index(b"0" * 64) - 1
+    b = a + 66
+    old = re.search(rb"/ByteRange\s*\[[^\]]*\]", data)[0]
+    new = b"/ByteRange[0 %d %d %d" % (a, b, len(data) - b)
+    path.write_bytes(data.replace(old, new + b" " * (len(old) - len(new) - 1) + b"]"))
+    return path.read_bytes()
+
+
+import re  # noqa: E402
+fpath = Path(os.environ["MODIFFICA_DATA"]) / "firmado.pdf"
+fdata = firmado(fpath)
+preguntas = []
+respuesta = ""
+ask_signed, w.ask_signed = w.ask_signed, lambda copy: preguntas.append(copy) or respuesta
+w.open_path(str(fpath))
+check(w.doc.signed and not D.is_signed(src.tobytes()), "reconocer un PDF con firma digital")
+check(w.save() and not preguntas and fpath.read_bytes() == fdata, "guardar sin cambios no toca el PDF firmado")
+w.doc.rotate({w.doc.pages[0]["key"]}, 90)
+check(not w.save() and preguntas == [True] and w.doc.dirty and fpath.read_bytes() == fdata, "al guardar cambios avisa, y cancelar no guarda")
+respuesta = "guardar"
+check(w.save() and len(preguntas) == 2 and not D.is_signed(fpath.read_bytes()), "guardar de todos modos")
+w.doc.rotate({w.doc.pages[0]["key"]}, 90)
+check(w.save() and len(preguntas) == 2, "y ya no vuelve a avisar")
+w.open_path(str(fpath))
+check(not w.doc.signed, "una firma que ya no valía no avisa")
+w.ask_signed = ask_signed
+# La letra al cambiar un texto
+from modiffica.core import guess_family as gf  # noqa: E402
+letras = {("Carlito", 4): "Calibri", ("DejaVuSans", 4): "Verdana", ("Inter-Regular", 4): "Arial", ("ArialMT", 0): "Arial", ("TimesNewRomanPSMT", 4): "Times New Roman",
+          ("CMR10", 4): "Times New Roman", ("DejaVuSerif", 4): "Times New Roman", ("Helvetica-Roman", 4): "Arial", ("DejaVuSansMono", 12): "Courier New",
+          ("MonotypeCorsiva", 4): "Arial", ("LiberationMono", 8): "Courier New"}
+check({k: gf(*k) for k in letras} == letras, "elegir la letra más parecida", {k: gf(*k) for k in letras})
+check(gf("Rara", 4, lambda: True) == "Times New Roman" and gf("Rara", 4, lambda: None) == "Arial", "con un nombre desconocido decide la propia fuente")
 # Actualizar
 class FakeUp:  # noqa: E301
     new = {"version": "9.9"}
@@ -944,6 +990,36 @@ check(not familia.toca(w.s) and not ui.update_on_start() and U.PENDING.exists(),
 shutil.rmtree(U.PENDING)
 pd.close()
 core.TIENDA = False
+# Ofrecer Modiffica como programa predeterminado de los PDF (aquí se simula Windows; con Windows de verdad: probar_abrir_con.py)
+from modiffica import predeterminado  # noqa: E402
+real_ = predeterminado.posible, predeterminado.es_predeterminado, predeterminado.abrir_windows
+estado, abiertas = {"si": False}, []
+predeterminado.posible = lambda: True
+predeterminado.es_predeterminado = lambda: estado["si"]
+predeterminado.abrir_windows = lambda: abiertas.append(1)
+pa = predeterminado.mostrar(w)
+check(pa is not None and predeterminado.mostrar(w) is None, "ofrece abrir siempre los PDF con Modiffica, una sola ventana")
+pa.yes.click()
+check(abiertas == [1] and pa.isVisible() and pa.timer.isActive(), "lleva a Windows y deja los pasos a la vista")
+estado["si"] = True
+pa.mirar()
+check(not pa.isVisible() and not predeterminado.toca(w.s), "se cierra sola cuando Windows ya abre los PDF con Modiffica")
+estado["si"] = False
+check(predeterminado.mostrar(w) is None, "con «Ahora no» no insiste enseguida")
+w.s.put("predeterminado_fecha", 1)
+pa = predeterminado.mostrar(w)
+pa.nunca.setChecked(True)
+pa.no.click()
+w.s.put("predeterminado_fecha", 1)
+check(not w.s["predeterminado"] and predeterminado.mostrar(w) is None, "«No volver a mostrar» lo quita")
+pd = preferencias.PrefsDialog(w, "general")
+check(pd.b_default.isVisibleTo(pd), "en Preferencias se puede elegir igualmente")
+estado["si"] = True
+pd.default_refresh()
+check(not pd.b_default.isVisibleTo(pd), "y si ya lo es, lo dice")
+pd.close()
+predeterminado.posible, predeterminado.es_predeterminado, predeterminado.abrir_windows = real_
+w.s.put("predeterminado", True)
 # Modiffica abierto una sola vez
 from modiffica import unica  # noqa: E402
 otro = [sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); from PySide6.QtCore import QCoreApplication; "
@@ -967,8 +1043,14 @@ w.unica.pedido.connect(pedidos.append)
 w.unica.pedido.connect(w.bring_front)
 r_ = segundo()
 check(w.unica.escuchando() and r_ and pedidos == [[str(out)]], "el segundo Modiffica pasa el PDF al que ya está abierto", (w.unica.escuchando(), r_, pedidos))
-app.processEvents()
+while w.to_open:
+    app.processEvents()
 check(w.doc is not None and w.doc.path == str(out), "y el PDF se abre en la ventana que ya estaba abierta")
+with unica.turno():
+    cerrojo = unica.QLockFile(str(core.DATA / "arranque.lock"))
+    check(not cerrojo.tryLock(0), "dos Modiffica no arrancan a la vez")
+check(cerrojo.tryLock(0), "y al terminar uno, pasa el siguiente")
+cerrojo.unlock()
 w.unica.cerrar()
 check(not segundo(), "al reiniciar tras actualizar, la versión nueva sí abre su ventana")
 # Miniaturas: solo las de alrededor de lo que se ve; las lejanas se sueltan
@@ -1006,6 +1088,125 @@ w.canvas.set_zoom(1)
 esperar(0.5)
 check(all(it.detail is None for it in w.canvas.items.values()), "al volver al 100 % se suelta el trozo nítido")
 w.set_doc(None)
+# Pestañas: varios PDF a la vez, cada uno con sus cambios y por donde se quedó
+from PySide6.QtCore import QPoint, QPointF, QEvent  # noqa: E402
+from PySide6.QtGui import QMouseEvent  # noqa: E402
+from PySide6.QtWidgets import QFileDialog, QMessageBox  # noqa: E402
+w.resize(1280, 860)
+w.show()
+carpeta = Path(tempfile.mkdtemp(prefix="modiffica-pestanas-"))
+rutas = []
+for nombre_ in ("uno.pdf", "dos & tres.pdf", "cuatro.pdf"):
+    rutas.append(str(carpeta / nombre_))
+    largo.save(rutas[-1])
+
+
+def nombres():
+    return [w.doc_name(d) for d in w.docs]
+
+
+w.open_files(rutas)
+while w.to_open:
+    app.processEvents()
+esperar(.2)
+check(nombres() == ["uno.pdf", "dos & tres.pdf", "cuatro.pdf"] and w.tabs.count() == 3 and w.doc is w.docs[2] and w.tabs.currentIndex() == 2,
+      "cada PDF se abre en su pestaña", nombres())
+check(w.tabs.tabText(1) == "dos && tres.pdf", "un & en el nombre no se come la letra siguiente")
+w.open_path(rutas[0])
+check(len(w.docs) == 3 and w.doc is w.docs[0], "abrir uno que ya está abierto pasa a su pestaña")
+esperar(.2)
+w.canvas.set_zoom(1.5)
+w.canvas.go_to(40)
+w.canvas.verticalScrollBar().setValue(w.canvas.verticalScrollBar().value() + 200)
+sitio = w.canvas.mapToScene(0, 0)
+w.next_tab(1)
+esperar(.2)
+check(w.doc is w.docs[1] and w.canvas.current_index() == 0 and w.canvas.fit == w.s["zoom"], "Ctrl+Tab pasa a la siguiente, que está a su manera")
+w.next_tab(-1)
+w.next_tab(-1)
+w.next_tab(1)                                    # pasar deprisa no pierde por dónde iba
+esperar(.2)
+check((w.canvas.mapToScene(0, 0) - sitio).manhattanLength() < 3 and abs(w.canvas.zoom - 1.5) < .001 and w.page_box.text() == "41",
+      "al volver, sigue en la misma página y con el mismo zoom", (w.canvas.mapToScene(0, 0), sitio, w.page_box.text()))
+w.rotate(90)
+w.next_tab(1)
+check(w.docs[0].dirty and not w.doc.dirty and not w.b_undo.isEnabled() and w.tabs.tabText(0).endswith("●") and not w.tabs.tabText(1).endswith("●"),
+      "los cambios y el deshacer son de cada PDF")
+# texto a medio escribir al cambiar de pestaña: se queda en su PDF
+w.set_tool("texto")
+pag = w.canvas.items[w.doc.pages[0]["key"]]
+w.canvas.new_text(pag, QPointF(100, 100))
+w.canvas.editing["editor"].setPlainText("a medias")
+w.set_doc(w.docs[2])
+check([o_["text"] for o_ in w.docs[1].objects(w.docs[1].pages[0]["key"])] == ["a medias"] and not w.doc.dirty and w.docs[1].dirty,
+      "lo que se estaba escribiendo se queda en su PDF")
+# ratón
+def raton(tipo, boton, i):  # noqa: E302
+    p_ = QPointF(w.tabs.tabRect(i).center() - QPoint(20, 0))
+    app.sendEvent(w.tabs, QMouseEvent(tipo, p_, w.tabs.mapToGlobal(p_), boton, boton, Qt.NoModifier))
+
+
+w.show_home()
+check(not w.tabs.property("here") and w.tabs.currentIndex() == 2, "en el inicio ninguna pestaña sale elegida")
+raton(QEvent.MouseButtonPress, Qt.LeftButton, 2)
+raton(QEvent.MouseButtonRelease, Qt.LeftButton, 2)
+check(w.stack.currentIndex() == 1 and w.doc is w.docs[2], "un clic en la pestaña vuelve al PDF desde el inicio")
+raton(QEvent.MouseButtonPress, Qt.LeftButton, 0)
+raton(QEvent.MouseButtonRelease, Qt.LeftButton, 0)
+check(w.doc is w.docs[0] and w.tabs.currentIndex() == 0, "un clic en otra pestaña cambia de PDF")
+w.tabs.moveTab(0, 2)
+check(nombres() == ["dos & tres.pdf", "cuatro.pdf", "uno.pdf"] and w.tabs.currentIndex() == 2 and w.doc is w.docs[2], "arrastrar una pestaña cambia el orden", nombres())
+raton(QEvent.MouseButtonPress, Qt.MiddleButton, 1)
+raton(QEvent.MouseButtonRelease, Qt.MiddleButton, 1)
+check(nombres() == ["dos & tres.pdf", "uno.pdf"] and w.doc is w.docs[1] and w.tabs.count() == 2, "el botón central cierra esa pestaña y sigue la que se veía", nombres())
+# no se guarda encima de un PDF abierto en otra pestaña
+avisos, elegir, avisar_ = [], QFileDialog.getSaveFileName, QMessageBox.warning
+QFileDialog.getSaveFileName = lambda *a, **k: (rutas[1], "")
+QMessageBox.warning = lambda *a, **k: avisos.append(a[2])
+antes_ = Path(rutas[1]).read_bytes()
+check(not w.save_as() and avisos and Path(rutas[1]).read_bytes() == antes_, "no deja guardar encima de un PDF abierto en otra pestaña")
+QFileDialog.getSaveFileName, QMessageBox.warning = elegir, avisar_
+# con algo a medias, los PDF que llegan de fuera esperan
+app.setOverrideCursor(Qt.WaitCursor)
+w.open_files([rutas[2]])
+esperar(.4)
+check(len(w.docs) == 2 and w.to_open, "mientras se guarda o se exporta, un PDF nuevo espera")
+app.restoreOverrideCursor()
+esperar(.5)
+check(len(w.docs) == 3 and w.doc_name(w.doc) == "cuatro.pdf", "y se abre al terminar")
+# cerrar preguntando: se contesta pulsando el botón que toque
+from PySide6.QtCore import QTimer  # noqa: E402
+preguntas = []
+
+
+def contestar(*textos):
+    textos = list(textos)
+
+    def pulsa():
+        box = app.activeModalWidget()
+        if box is None:
+            return QTimer.singleShot(20, pulsa)
+        preguntas.append(box.text())
+        t_ = textos.pop(0)
+        if textos:
+            QTimer.singleShot(20, pulsa)
+        next(b_ for b_ in box.buttons() if b_.text() == t_).click()
+    QTimer.singleShot(0, pulsa)
+
+
+from modiffica.idioma import tr  # noqa: E402
+contestar(tr("No guardar"), tr("Cancelar"))
+check(not w.close() and len(w.docs) == 3 and "dos & tres.pdf" in preguntas[0] and "uno.pdf" in preguntas[1] and w.doc_name(w.doc) == "uno.pdf",
+      "al salir pregunta por cada PDF con cambios, y «Cancelar» no cierra nada", preguntas)
+contestar(tr("Guardar"))
+w.close_docs([w.docs[0]])
+check(nombres() == ["uno.pdf", "cuatro.pdf"] and "a medias" in pymupdf.open(rutas[1])[0].get_text() and w.doc_name(w.doc) == "uno.pdf",
+      "guardar al cerrar una pestaña que no se ve guarda ese PDF y no otro", nombres())
+contestar(tr("No guardar"))
+w.close_doc()
+check(nombres() == ["cuatro.pdf"] and w.doc is w.docs[0] and w.stack.currentIndex() == 1, "al cerrar la que se ve se pasa a la de al lado")
+w.close_doc()
+check(w.doc is None and not w.docs and w.tabs.isHidden() and w.stack.currentIndex() == 0, "al cerrar la última se vuelve al inicio")
 # Exportar con barra de progreso: se puede cancelar y no deja archivos a medias
 from modiffica import exportar  # noqa: E402
 carpeta = Path(tempfile.mkdtemp(prefix="modiffica-exportar-"))
@@ -1057,4 +1258,111 @@ del snap
 check(sdoc.undo() and not sdoc.marks(sk), "deshacer un resaltado")
 check(not os.path.exists(snap_path), "la copia ya usada se borra")
 check(sdoc.redo() and len(sdoc.marks(sk)) == 1, "rehacer un resaltado")
+# Convertir a solo texto
+import zipfile  # noqa: E402
+from email.message import EmailMessage  # noqa: E402
+from modiffica import leer, solotexto  # noqa: E402
+largo_ = "Esta frase es larga a propósito para que el renglón llegue hasta el margen derecho de la hoja"
+tpdf = pymupdf.open()
+for i in range(4):
+    p = tpdf.new_page()
+    p.insert_text((72, 40), "Informe de la empresa", fontsize=9)
+    p.insert_text((290, 815), f"Página {i + 1} de 4", fontsize=9)
+    p.insert_text((72, 100), f"Factura {123 + i}", fontsize=11)
+    for j, t in enumerate((largo_, "y sigue en el renglón de abajo sin cor-", "tarse.")):
+        p.insert_text((72, 140 + j * 14), t, fontsize=11)
+    p.insert_text((72, 240), "Papel", fontsize=11)
+    p.insert_text((300, 240), "12,50", fontsize=11)
+    p.insert_text((150, 600), "BORRADOR", fontsize=50, morph=(pymupdf.Point(150, 600), pymupdf.Matrix(45)))
+tpdf[2].set_rotation(90)
+t, fotos = leer.extract(tpdf.tobytes(), "pdf")
+check(t.count("Informe de la empresa") == 1 and "Página" not in t and "BORRADOR" not in t and fotos == 0,
+      "solo texto: el encabezado sale una vez y no salen los números de página ni la marca de agua", t)
+check(all(f"Factura {123 + i}" in t for i in range(4)) and t.count("Papel | 12,50") == 4, "solo texto: no se pierde nada de cada página", t)
+check(t.count(largo_ + " y sigue en el renglón de abajo sin cortarse.") == 4, "solo texto: los renglones cortados se vuelven a unir", t)
+check(leer.extract(tpdf.tobytes(), "pdf", clean=False)[0].count("Página") == 4, "solo texto: sin quitar relleno sale todo")
+cpdf = pymupdf.open()
+p = cpdf.new_page()
+for c_, x_ in (("izquierda", 50), ("derecha", 310)):
+    for j in range(8):
+        p.insert_text((x_, 100 + j * 14), f"Columna {c_} con su renglón número {j},", fontsize=11)
+t = leer.extract(cpdf.tobytes(), "pdf")[0]
+check(t.rindex("izquierda") < t.index("derecha"), "solo texto: las columnas se leen una detrás de otra", t)
+
+
+def motivo(data, ext, **k):
+    try:
+        leer.extract(data, ext, **k)
+    except leer.NoSePuede as e_:
+        return e_.why
+
+
+foto = pymupdf.open()
+foto.new_page().insert_image(pymupdf.Rect(0, 0, 300, 300), pixmap=tpdf[0].get_pixmap(dpi=40))
+clave = tpdf.tobytes(encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw="abc", owner_pw="def")
+png_ = tpdf[0].get_pixmap(dpi=20).tobytes("png")
+check([motivo(foto.tobytes(), "pdf"), motivo(png_, "png"), motivo(clave, "pdf"), motivo(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1xx", "doc"),
+       motivo(b"PK\x03\x04roto", "docx"), motivo(bytes(range(256)) * 9, "exe"), motivo(b" \n", "txt"), motivo(clave, "pdf", password="abc")]
+      == ["escaneado", "imagen", "clave", "antiguo", "formato", "formato", "vacio", None], "solo texto: se explica por qué un archivo no se puede leer")
+
+
+def zip_de(**partes):
+    b_ = tempfile.SpooledTemporaryFile()
+    with zipfile.ZipFile(b_, "w") as z_:
+        for n_, d_ in partes.items():
+            z_.writestr(n_.replace("__", "/").replace("_xml", ".xml"), d_)
+    b_.seek(0)
+    return b_.read()
+
+
+W_ = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+par = lambda t_, pr="": f"<w:p><w:pPr>{pr}</w:pPr><w:r><w:t>{t_}</w:t></w:r></w:p>"   # noqa: E731
+num = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="5"/></w:numPr>'
+docx_ = zip_de(
+    word__document_xml=f"<w:document {W_}><w:body>{par('Título')}{par('uno', num)}{par('dos', num)}<w:p><w:del><w:r><w:delText>borrado</w:delText></w:r></w:del>"
+                       f"<w:r><w:drawing/><w:t>Ho</w:t></w:r><w:r><w:t>la</w:t></w:r></w:p><w:tbl><w:tr><w:tc>{par('a')}</w:tc><w:tc>{par('b')}</w:tc></w:tr></w:tbl></w:body></w:document>",
+    word__header1_xml=f"<w:hdr {W_}>{par('encabezado')}</w:hdr>",
+    word__numbering_xml=f'<w:numbering {W_}><w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="lowerLetter"/>'
+                        '<w:lvlText w:val="%1)"/></w:lvl></w:abstractNum><w:num w:numId="5"><w:abstractNumId w:val="1"/></w:num></w:numbering>')
+t = leer.extract(docx_, "docx")[0]
+check(t == "Título\na) uno\nb) dos\nHola\n\na | b", "solo texto de un Word: listas con su letra y tablas, sin encabezado ni lo tachado", repr(t))
+t = leer.extract(b"<html><head><title>x</title></head><nav>Menu</nav><h1>Hola</h1><p>uno <b>dos</b></p><ul><li><p>tres</p></ul><script>no()</script></html>", "html")[0]
+check(t == "Hola\n\nuno dos\n\n- tres", "solo texto de una página web, sin menú ni programas", repr(t))
+t = leer.extract(rb"{\rtf1\ansi\ansicpg1252{\fonttbl{\f0 Arial;}}{\pict 00ff}Ma\'f1ana \u8364?\par fin}", "rtf")[0]
+check(t == "Mañana €\nfin", "solo texto de un RTF", repr(t))
+correo = EmailMessage()
+correo["From"], correo["To"], correo["Subject"] = "ana@example.com", "eva@example.com", "Reunión"
+correo.set_content("Nos vemos mañana.")
+correo.add_attachment(png_, maintype="image", subtype="png")
+t = leer.extract(bytes(correo), "eml")[0]
+check("Reunión" in t and t.endswith("Nos vemos mañana."), "solo texto de un correo", repr(t))
+t = leer.extract("Año   nuevo\r\n\r\n\r\n--------\r\n• uno".encode("cp1252"), "txt")[0]
+check(t == "Año nuevo\n\n- uno", "solo texto: sin espacios, huecos ni adornos de más", repr(t))
+check(leer.extract(b"a:\n    b:   1\n---\n", "yaml")[0] == "a:\n    b:   1\n---", "solo texto: los archivos de datos conservan su sangría")
+
+cp = Path(tempfile.mkdtemp(prefix="modiffica-texto-"))
+(cp / "Contrato.docx").write_bytes(docx_)
+(cp / "Informe.pdf").write_bytes(tpdf.tobytes())
+(cp / "Foto.png").write_bytes(png_)
+td = solotexto.TextDialog(w)
+check(not td.ok.isEnabled() and not td.b_copy.isEnabled(), "la ventana de solo texto empieza vacía")
+td.add([solotexto.Entry(f_.name, str(f_)) for f_ in sorted(cp.iterdir())])
+check(len(td.entries()) == 3 and len(td.ready()) == 2 and td.text.toPlainText().startswith("Título") and not td.merge.isHidden(), "ver el texto de varios archivos")
+td.list.setCurrentRow(1)
+check(td.text.isReadOnly() and td.info.text() == solotexto.why_text("imagen"), "una foto dice por qué no tiene texto", td.info.text())
+td.list.setCurrentRow(0)
+td.text.setPlainText("Retocado a mano")
+td.copy()
+check("Retocado a mano" in QApplication.clipboard().text() and "Factura 126" in QApplication.clipboard().text(), "copiar todo, con lo retocado")
+td.clean.setChecked(False)
+check(td.text.toPlainText().startswith("Título") and "Página 1 de 4" in td.ready()[1].texts[False], "dejar el relleno")
+td.clean.setChecked(True)
+check(td.text.toPlainText() == "Retocado a mano", "volver a quitarlo conserva lo retocado")
+done = td.save_to(str(cp / "Todo.txt"))
+t = (cp / "Todo.txt").read_text("utf-8")
+check(done == [str(cp / "Todo.txt")] and "===== Contrato.docx =====" in t and "===== Informe.pdf =====" in t, "guardar todo en un solo archivo")
+(cp / "Contrato.txt").write_text("mío", "utf-8")
+done = td.save_to(str(cp))
+check([Path(d_).name for d_ in done] == ["Contrato (2).txt", "Informe.txt"] and (cp / "Contrato.txt").read_text("utf-8") == "mío", "guardar cada uno aparte sin pisar otros", done)
+td.close()
 print("Todo bien.")

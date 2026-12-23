@@ -43,6 +43,7 @@ ICONS = {
     "ajustes": '<path d="M10.1 5.1 10.4 2.8 13.6 2.8 13.9 5.1 15.6 5.7 17.4 4.4 19.6 6.6 18.3 8.4 18.9 10.1 21.2 10.4 21.2 13.6 18.9 13.9 18.3 15.6 19.6 17.4 17.4 19.6 15.6 18.3 13.9 18.9 13.6 21.2 10.4 21.2 10.1 18.9 8.4 18.3 6.6 19.6 4.4 17.4 5.7 15.6 5.1 13.9 2.8 13.6 2.8 10.4 5.1 10.1 5.7 8.4 4.4 6.6 6.6 4.4 8.4 5.7z"/><circle cx="12" cy="12" r="3"/>',   # engranaje
     "pagina": '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>',
     "color": '<path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11"/>',
+    "pestanas_izq": '<path d="m15 6-6 6 6 6"/>', "pestanas_der": '<path d="m9 6 6 6-6 6"/>',
     "cerrar": '<path d="m6 6 12 12M18 6 6 18"/>', "info": '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.01"/>',
     "sol": '<circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/>',
     "luna": '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5"/>',
@@ -264,8 +265,15 @@ QToolTip { background: %(panel)s; color: %(text)s; border: 1px solid %(line)s; }
 #top QToolButton:focus { border-color: %(accent)s; }
 #top QToolButton[label="true"] { padding: 5px 10px; }
 #top QToolButton#create { border: 1px solid %(line)s; }
-#top QToolButton#doctab { border-radius: 8px 0 0 8px; padding-right: 6px; font-weight: 600; }
-#top QToolButton#tabclose { border-radius: 0 8px 8px 0; padding: 5px 4px; margin-left: -6px; }
+#doctabs { background: transparent; font-size: 13px; }
+#doctabs::tab { color: %(dim)s; border: 1px solid transparent; border-radius: 8px; padding: 6px 4px 6px 8px; margin-right: 2px; }
+#doctabs::tab:hover { background: %(hover)s; }
+#doctabs[here="true"]::tab:selected { background: %(sel)s; color: %(text)s; }
+#doctabs::tear { width: 0; image: none; border: none; }
+#doctabs::scroller { width: 44px; }
+#top #doctabs QToolButton#ScrollLeftButton, #top #doctabs QToolButton#ScrollRightButton { background: %(side)s; padding: 0; border-radius: 6px; }
+#top #doctabs QToolButton#ScrollLeftButton:hover, #top #doctabs QToolButton#ScrollRightButton:hover { background: %(hover)s; }
+#top QToolButton#tabclose { padding: 2px; border-radius: 6px; margin-right: 4px; }
 #top QToolButton#main { background: %(accent)s; color: %(onaccent)s; }
 #top QToolButton#main:hover { background: %(accenth)s; }
 #homeside { background: %(side)s; border-right: 1px solid %(line)s; }
@@ -301,7 +309,7 @@ QToolTip { background: %(panel)s; color: %(text)s; border: 1px solid %(line)s; }
 #files::item { padding: 6px 4px; }
 #emptylist { background: %(panel)s; border: 2px dashed %(line)s; border-radius: 12px; padding: 30px; }
 #combine { background: %(panel)s; border: 1px solid %(line)s; border-radius: 10px; padding: 4px; }
-#combine::item { padding: 7px; border-radius: 6px; } #combine::item:selected { background: %(sel)s; }
+#combine::item { padding: 7px; border-radius: 6px; } #combine::item:selected { background: %(sel)s; color: %(text)s; }
 #drop { border: 2px dashed %(line)s; border-radius: 16px; background: %(panel)s; }
 #recent { background: transparent; border: 1px solid transparent; text-align: left; padding: 8px 12px; border-radius: 8px; }
 #recent:hover { background: %(hover)s; } #recent:focus { border-color: %(accent)s; }

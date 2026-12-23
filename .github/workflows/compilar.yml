@@ -111,6 +111,20 @@ jobs:
           if ($info.ProductVersion.Trim() -ne $version) { Write-Error "El instalador dice $($info.ProductVersion.Trim()) y el código $version."; exit 1 }
           "Instalador: $($info.ProductName) $($info.ProductVersion) de $($info.CompanyName)"
 
+      - name: Comprobar «Abrir con» y el desinstalador
+        shell: pwsh
+        run: |
+          # Se instala de verdad y se pregunta a Windows qué programas ofrece para un PDF.
+          $dir = "$env:LOCALAPPDATA\Programs\Modiffica"
+          $p = Start-Process dist\Instalar-Modiffica.exe -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait -PassThru
+          if ($p.ExitCode) { Write-Error "El instalador ha fallado ($($p.ExitCode))."; exit 1 }
+          $env:MODIFFICA_DATA = "$env:RUNNER_TEMP\datos-instalado"
+          & "$dir\python\python.exe" -s herramientas\probar_abrir_con.py $dir
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Start-Process "$dir\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait
+          if (Test-Path "HKCU:\Software\Classes\TallerAdam.Modiffica.PDF") { Write-Error "Al desinstalar queda Modiffica en «Abrir con»."; exit 1 }
+          if ((Get-Item "HKCU:\Software\RegisteredApplications").Property -contains "Modiffica") { Write-Error "Al desinstalar queda Modiffica en Aplicaciones predeterminadas."; exit 1 }
+
       - uses: actions/upload-artifact@v7
         with:
           name: Modiffica-windows

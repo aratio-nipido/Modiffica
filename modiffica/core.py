@@ -5,7 +5,7 @@ from . import idioma
 
 APP = "Modiffica"
 BRAND = "TallerAdam"
-VERSION = "1.4"
+VERSION = "1.5"
 REPO = "aratio-nipido/Modiffica"   # donde se publican las versiones
 RUNTIME = 1                        # sube solo cuando cambian Python, Qt o PyMuPDF: entonces hace falta el instalador completo
 DEVELOPER = "Adam"
@@ -26,9 +26,12 @@ DEFAULTS = {
     # Medir
     "medir_tipo": "distancia", "medir_unidad": "cm", "medir_escala": 1,
     # Preferencias
-    "letra": "normal", "al_abrir": "inicio", "miniaturas": True, "guardar_recientes": True, "carpeta_fija": "", "copia": False,
+    "letra": "normal", "al_abrir": "inicio", "miniaturas": True, "guardar_recientes": True, "carpeta_fija": "",
+    "copia_antes": True,          # antes se llamaba «copia» y venía apagado: con otro nombre se enciende también a quien ya tenía Modiffica
     # Aviso «Más programas de Adam» (familia.py)
     "familia": True, "familia_visto": False, "familia_fecha": 0,
+    # Ofrecer Modiffica como programa predeterminado (predeterminado.py) y última vez que se ofreció
+    "predeterminado": True, "predeterminado_fecha": 0,
     # Recuento anónimo (recuento.py): "" sin contestar, "si" o "no"; si ya se contó este equipo y el último mes contado
     "recuento": "", "recuento_alta": False, "recuento_mes": "",
 }
@@ -37,8 +40,8 @@ CHOICES = {"recuento": ("", "si", "no"), "tema": ("claro", "oscuro", "sistema"),
            "letra": ("pequena", "normal", "grande"), "medir_tipo": ("distancia", "area"), "medir_unidad": ("cm", "mm", "in", "pt"),
            "medir_escala": (1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000), "al_abrir": ("inicio", "ultimo"), "zoom": ZOOMS}
 KEEP = ("recientes", "destacados", "carpetas", "carpeta", "skip_version", "version_vista", "familia_visto", "familia_fecha",
-        "recuento", "recuento_alta", "recuento_mes")   # lo que no borra «Restablecer»
-LIMITS = {"tamano": (4, 200), "c_grosor": (1, 12), "familia_fecha": (0, 2 ** 40)}
+        "predeterminado_fecha", "recuento", "recuento_alta", "recuento_mes")   # lo que no borra «Restablecer»
+LIMITS = {"tamano": (4, 200), "c_grosor": (1, 12), "familia_fecha": (0, 2 ** 40), "predeterminado_fecha": (0, 2 ** 40)}
 
 
 def clean(saved):
@@ -149,14 +152,31 @@ def font_file(family, bold=False, italic=False):
     return _BASE14[kind][idx], None
 
 
-def guess_family(fontname, flags):
-    """La fuente de la lista más parecida a la que trae el PDF."""
-    n = (fontname or "").lower()
+# Letras muy usadas que se dibujaron para ocupar lo mismo que una de la lista, o que se le parecen mucho.
+_TWINS = {"carlito": "Calibri", "arimo": "Arial", "tinos": "Times New Roman", "cousine": "Courier New", "gelasio": "Georgia",
+          "selawik": "Segoe UI", "dejavusansmono": "Courier New", "dejavusans": "Verdana", "bitstreamverasansmono": "Courier New",
+          "bitstreamverasans": "Verdana"}
+_SANS = re.compile(r"sans|helvet|gothic|grotes|^cmss|^lmss")
+_SERIF = re.compile(r"serif|times|termes|garamond|cambria|caladea|palatino|palladio|pagella|bookman|schoolbook|antiqua|minion|baskerville"
+                    r"|bodoni|didot|caslon|constantia|libertine|merriweather|playfair|charter|utopia|nimbusrom|mincho|rockwell"
+                    r"|^cm(r|b|bx|ti|bxti|sl|csc)\d|^sfrm|^lmroman")
+
+
+def guess_family(fontname, flags, serif=None):
+    """La fuente de la lista más parecida a la que trae el PDF. `serif` es una función que mira la propia fuente y dice
+    si lleva remates (None si no se sabe); solo se llama cuando el nombre no lo aclara."""
+    n = re.sub(r"[^a-z0-9]", "", (fontname or "").lower())
     for fam in FONTS:
-        if fam.lower().replace(" ", "") in n.replace(" ", ""):
+        if fam.lower().replace(" ", "") in n:
             return fam
-    if "courier" in n or "mono" in n or flags & 8:
+    for name, fam in _TWINS.items():
+        if name in n:
+            return fam
+    if "courier" in n or re.search(r"mono(?!t)|^cmtt|^lmtt", n) or flags & 8:      # «mono», pero no «Monotype»
         return "Courier New"
-    if "times" in n or "serif" in n and "sans" not in n or flags & 4:
+    if _SANS.search(n):
+        return "Arial"
+    if _SERIF.search(n):
         return "Times New Roman"
-    return "Arial"
+    # Ojo: MuPDF marca «con remates» (4) toda fuente que no diga lo contrario (Inter, por ejemplo). Solo sirve si falta la marca.
+    return "Times New Roman" if flags & 4 and serif and serif() else "Arial"
