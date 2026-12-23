@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TallerAdam</title>
+<meta name="description" content="Programas gratis para Windows, en español y sin anuncios: Modiffica, un editor de PDF, y Atrapa, para descargar vídeos y música.">
+<meta property="og:title" content="TallerAdam">
+<meta property="og:description" content="Programas gratis para Windows, en español y sin anuncios.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://aratio-nipido.github.io/Modiffica/">
+<meta property="og:image" content="https://aratio-nipido.github.io/Modiffica/img/compartir.png">
+<link rel="icon" href="img/talleradam.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/talleradam-180.png">
+<style>
+@font-face{font-family:"Hanken Grotesk";src:url(fuentes/hanken-grotesk-latin-wght-normal.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{color-scheme:light dark;
+  --verde:#12352F;--naranja:#E9A23B;--claro:#EEF2F0;
+  --fondo:light-dark(#fff,#0d1f1c);--fondo2:light-dark(#EEF2F0,#12352F);
+  --tinta:light-dark(#12352F,#EEF2F0);--suave:light-dark(#46605a,#b3c4be);--linea:light-dark(#cfdad6,#2b4f48)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--fondo);color:var(--tinta);font:17px/1.55 "Hanken Grotesk","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+img{display:block;max-width:100%;height:auto}
+a{color:inherit;text-underline-offset:.2em}
+:focus-visible{outline:3px solid var(--naranja);outline-offset:3px;border-radius:4px}
+h1,h2,h3{line-height:1.08;margin:0;text-wrap:balance;letter-spacing:-.015em}
+h1{font-size:clamp(28px,3vw,38px);font-weight:700}
+h2{font-size:clamp(30px,3.8vw,44px);font-weight:720}
+h3{font-size:20px;font-weight:700;letter-spacing:0;line-height:1.25}
+p{margin:0;max-width:62ch}
+.banda{padding:clamp(48px,7vw,96px) max(5vw,18px)}
+.dentro{max-width:1200px;margin:0 auto}
+
+.portada{background:var(--verde);color:var(--claro);overflow:hidden}
+nav{display:flex;flex-wrap:wrap;align-items:center;gap:4px 24px;padding:16px max(5vw,18px)}
+nav .dentro{display:flex;flex-wrap:wrap;align-items:center;gap:4px 24px;width:100%}
+nav a{display:inline-flex;align-items:center;min-height:44px;text-decoration:none}
+nav a:hover{text-decoration:underline}
+nav .dentro{justify-content:flex-end}
+.marca{display:flex;align-items:center;gap:.25em;font-size:clamp(40px,4.5vw,58px);line-height:1;letter-spacing:-.02em;margin-bottom:clamp(24px,3vw,40px)}
+.marca svg{flex:none;width:1.45em;height:1.45em}
+.letra{fill:none;stroke:var(--claro);stroke-width:7.5;stroke-linecap:round;stroke-linejoin:round}
+.llave{fill:var(--naranja);transform-origin:32px 36px}
+.llave path{fill:var(--verde)}
+.nombre{white-space:nowrap}
+.nombre>*{position:relative;display:inline-block}
+.nombre b{color:var(--naranja)}
+/* Al abrir: se dibuja la A, entra la llave girando y se escribe el nombre con su cursor. */
+@media(prefers-reduced-motion:no-preference){
+  .letra{stroke-dasharray:100 200;animation:trazo .6s ease-out backwards}
+  .llave{animation:llave .5s .45s cubic-bezier(.3,1.5,.6,1) backwards}
+  .nombre>*{animation:tecla .01s calc(.9s + var(--n)*.09s) backwards}
+  .nombre>*::after{content:"";position:absolute;right:-.06em;top:.02em;width:.06em;height:1em;background:var(--claro);opacity:0;animation:cursor .09s calc(.9s + var(--n)*.09s)}
+  .nombre>:last-child::after{animation:cursor .5s calc(.9s + var(--n)*.09s) 3}
+}
+@keyframes trazo{from{stroke-dashoffset:100;opacity:0}5%{opacity:1}}
+@keyframes llave{from{transform:rotate(-120deg) scale(.2);opacity:0}}
+@keyframes tecla{from{opacity:0}}
+@keyframes cursor{0%,60%{opacity:1}61%,to{opacity:0}}
+.portada .banda{padding-top:clamp(28px,4vw,56px);padding-bottom:0}
+.portada .dentro.dos{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:clamp(28px,4vw,64px);align-items:center}
+.portada p{font-size:19px;margin-top:16px;color:#d3dedA}
+.captura{border-radius:12px;box-shadow:0 0 0 1px #ffffff24,0 24px 60px #0007}
+.portada .captura{width:120%;max-width:none;border-radius:12px 0 0 0;margin-bottom:-6%}
+
+.botones{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
+.boton{display:inline-flex;align-items:center;min-height:50px;padding:10px 22px;border-radius:10px;font-weight:700;text-decoration:none;background:var(--naranja);color:#12352F}
+.boton:hover{background:#f4b75c}
+.boton.otro{background:none;color:inherit;box-shadow:inset 0 0 0 2px currentColor}
+.nota{font-size:15px;color:var(--suave);margin-top:14px}
+
+.programa .cabeza{display:grid;grid-template-columns:72px minmax(0,1fr);gap:20px;align-items:start}
+.programa .cabeza img{width:72px}
+.programa .cabeza p{margin-top:14px;font-size:19px}
+.probar{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:clamp(20px,3vw,40px);margin-top:clamp(28px,4vw,48px);align-items:start}
+.probar button{font:inherit;color:inherit;cursor:pointer}
+.elige{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.elige .pista{grid-column:1/-1;color:var(--suave);margin-bottom:4px}
+.elige>button{display:flex;align-items:center;gap:10px;min-height:60px;padding:8px 12px;text-align:left;font-size:16px;font-weight:600;line-height:1.2;background:none;border:1.5px solid var(--linea);border-radius:10px}
+.elige>button svg{flex:none;width:28px;height:28px;padding:3px;box-sizing:content-box;border-radius:8px;background:#12161a}
+.elige>button:hover{border-color:var(--tinta)}
+.elige>button[aria-pressed=true]{border-color:var(--naranja);background:color-mix(in srgb,var(--naranja) 18%,transparent)}
+.marco{scroll-margin-top:12px}
+.marco{position:relative;overflow:hidden;background:#0c0e10}
+.marco img{width:100%;opacity:0;transition:opacity .45s}
+.marco img+img{position:absolute;inset:0}
+.marco img.ve{opacity:1}
+.camara{position:relative;transition:transform .8s ease-in-out}
+.guia{display:flex;gap:12px 20px;align-items:center;justify-content:space-between;margin-top:16px;min-height:52px}
+.guia ol{list-style:none;counter-reset:p;display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0}
+.guia li button{counter-increment:p;display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 14px 6px 8px;text-align:left;font-size:16px;font-weight:600;line-height:1.25;background:none;border:1.5px solid var(--linea);border-radius:10px}
+.guia li button::before{content:counter(p);flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:700;box-shadow:inset 0 0 0 2px var(--linea)}
+.guia li button:hover{border-color:var(--tinta)}
+.guia li button[aria-current=true]{border-color:var(--naranja);background:color-mix(in srgb,var(--naranja) 18%,transparent)}
+.guia li button[aria-current=true]::before{background:var(--naranja);color:#12352F;box-shadow:none}
+.guia .boton{flex:none;background:none}
+.pie{margin-top:20px;min-height:90px}
+.pie p{margin-top:6px}
+.par{display:inline-flex;border:1.5px solid var(--linea);border-radius:10px;padding:3px}
+.par[hidden]{display:none}
+.par button{min-height:44px;padding:6px 16px;border:0;border-radius:7px;background:none;font-weight:600;font-size:16px;white-space:nowrap}
+.par button[aria-pressed=true]{background:var(--naranja);color:#12352F}
+.pasos .elige{display:block}
+.pasos ol{list-style:none;counter-reset:p;margin:16px 0 0;padding:0}
+.pasos li button{counter-increment:p;position:relative;display:block;width:100%;min-height:72px;padding:12px 12px 12px 58px;text-align:left;background:none;border:0;border-radius:10px}
+.pasos li button::before{content:counter(p);position:absolute;left:12px;top:14px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:700;box-shadow:inset 0 0 0 2px var(--linea)}
+.pasos li button:hover{background:color-mix(in srgb,var(--tinta) 6%,transparent)}
+.pasos li button[aria-current=true]{background:color-mix(in srgb,var(--naranja) 18%,transparent)}
+.pasos li button[aria-current=true]::before{background:var(--naranja);color:#12352F;box-shadow:none}
+.pasos li b,.pasos li span{display:block}
+.pasos li span{color:var(--suave);font-size:16px}
+.pasos .boton{margin-top:20px;background:none}
+.raton{position:absolute;left:50%;top:90%;width:clamp(20px,3.4%,30px);margin:-.4% 0 0 -.7%;opacity:0;overflow:visible;filter:drop-shadow(0 1px 2px #000);transition:left .6s ease-in-out,top .6s ease-in-out,opacity .3s}
+.raton path{fill:#fff;stroke:#111;stroke-width:1.2;stroke-linejoin:round}
+.raton circle{fill:none;stroke:var(--naranja);stroke-width:2;opacity:0;transform-origin:5px 3px}
+.raton.anda{opacity:1}
+.raton.clic circle{animation:clic .45s ease-out}
+@keyframes clic{from{opacity:1;transform:scale(.5)}to{opacity:0;transform:scale(5)}}
+ul.hace.dos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:clamp(20px,3vw,40px);margin-top:clamp(24px,3vw,40px)}
+ul.hace.dos li:nth-last-child(2){border:0}
+.gris{background:var(--fondo2)}
+ul.hace{list-style:none;margin:0;padding:0}
+ul.hace li{padding:12px 0;border-bottom:1px solid var(--linea)}
+ul.hace li:last-child{border:0}
+
+.porque{background:var(--naranja);color:#12352F}
+.porque .dentro,.persona .dentro{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(24px,4vw,64px);align-items:start}
+.porque p+p,.persona p+p{margin-top:16px}
+.porque .nota{color:#12352F}
+
+.instalar .dentro>h2{margin-bottom:28px}
+.instalar .tres{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(24px,3vw,48px)}
+.instalar h3+p{margin-top:8px}
+
+.contacto{margin-top:32px}
+.contacto h3{margin-bottom:8px}
+
+footer{background:var(--verde);color:var(--claro);padding:32px max(5vw,18px);font-size:15px}
+footer .dentro{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:center}
+footer span{margin-right:auto}
+footer a{display:inline-flex;align-items:center;min-height:44px}
+
+@media(max-width:860px){
+  .portada .dentro.dos,.probar,.porque .dentro,.persona .dentro,.instalar .tres{grid-template-columns:minmax(0,1fr)}
+  .probar .escena{order:-1}
+}
+@media(max-width:520px){
+  .programa .cabeza{grid-template-columns:minmax(0,1fr)}
+  .programa .cabeza img{width:60px}
+  nav .dentro{justify-content:space-between;gap:4px 12px}
+  .portada .captura{width:170%}
+  .guia{flex-direction:column;align-items:stretch;min-height:176px;justify-content:flex-start}
+  .guia ol{flex-direction:column}
+  .guia li button{width:100%}
+  .guia .boton{align-self:flex-start}
+  .pie{min-height:140px}
+  .elige>button{padding:8px;gap:8px;font-size:15px}
+  ul.hace.dos{grid-template-columns:minmax(0,1fr)}
+  ul.hace.dos li:nth-last-child(2){border-bottom:1px solid var(--linea)}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.marco img,.raton,.camara{transition:none}}
+</style>
+</head>
+<body>
+
+<header class="portada">
+  <nav aria-label="Principal"><div class="dentro">
+    <a href="#modiffica">Modiffica</a>
+    <a href="#atrapa">Atrapa</a>
+    <a href="#quien">Quién soy</a>
+    <a href="#contacto">Contacto</a>
+  </div></nav>
+  <div class="banda" id="inicio"><div class="dentro dos">
+    <div>
+      <div class="marca" role="img" aria-label="TallerAdam">
+        <svg viewBox="8 8 48 48" aria-hidden="true">
+          <path class="letra" pathLength="100" d="M16 50 32 13 48 50"/>
+          <g class="llave"><rect x="19" y="33" width="26" height="6" rx="3"/><circle cx="45.5" cy="36" r="6"/><circle cx="18.5" cy="36" r="6"/><path d="M47.5 33.5h5v5h-5zM11.5 33.5h5v5h-5z"/></g>
+        </svg>
+        <span class="nombre" aria-hidden="true"><span style="--n:0">T</span><span style="--n:1">a</span><span style="--n:2">l</span><span style="--n:3">l</span><span style="--n:4">e</span><span style="--n:5">r</span><b style="--n:6">A</b><b style="--n:7">d</b><b style="--n:8">a</b><b style="--n:9">m</b></span>
+      </div>
+      <h1>Programas gratis para Windows</h1>
+      <p>Modiffica edita tus PDF. Atrapa descarga vídeos y música. Los dos están en español, sin anuncios y sin versión de pago.</p>
+      <div class="botones">
+        <a class="boton" href="#modiffica">Ver Modiffica</a>
+        <a class="boton otro" href="#atrapa">Ver Atrapa</a>
+      </div>
+    </div>
+    <img class="captura" src="img/modiffica-cambiar-texto.webp" width="1770" height="1140" alt="Modiffica con una factura abierta. La línea de la fecha está dentro de un recuadro naranja y se está reescribiendo.">
+  </div></div>
+</header>
+
+<main>
+<section class="banda programa" id="modiffica"><div class="dentro">
+  <div class="cabeza">
+    <img src="img/modiffica.svg" alt="Logo de Modiffica" width="72" height="72">
+    <div>
+      <h2>Modiffica cambia el texto que ya trae tu PDF, sin pasarlo por Word</h2>
+      <p>Haz clic en una línea, escribe lo nuevo y guarda.</p>
+    </div>
+  </div>
+  <div class="probar" id="herramientas">
+    <div class="elige" role="group" aria-label="Herramientas de Modiffica">
+      <p class="pista">Pulsa una herramienta para ver qué hace.</p>
+      <button type="button" data-h="editar" data-t="Haz clic en una línea del PDF y escribe encima. También puedes añadir textos e imágenes, y mover o cambiar las que ya hay." aria-pressed="true"><svg viewBox="0 0 32 32" fill="none" stroke="#FF7A66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h11l6 6v18H8z"/><path d="M19 4v6h6"/><path d="M12 24l1-4 8-8 3 3-8 8z" stroke-width="2.4"/></svg>Editar un PDF</button>
+      <button type="button" data-h="rellenar" data-t="Rellena formularios y pon tu firma, escrita, dibujada o desde una foto. Se pone como imagen: no es un certificado digital." aria-pressed="false"><svg viewBox="0 0 32 32" fill="none" stroke="#A884FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 4l6 6-12 12H8v-6z"/><path d="M17 7l6 6" opacity=".55"/><path d="M4 28c3-3 5-3 6-1s3 2 5 0 4-2 5 0 3 1 6-1" stroke-width="2.2"/></svg>Rellenar y firmar</button>
+      <button type="button" data-h="comentar" data-t="Resalta, subraya, pon notas y dibuja flechas y formas. A la derecha tienes la lista de todos los comentarios." aria-pressed="false"><svg viewBox="0 0 32 32" fill="none" stroke="#F2C14E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7a3 3 0 0 1 3-3h16a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H14l-6 5v-5a3 3 0 0 1-3-3z"/><path d="M10 11h12M10 16h8" stroke-width="2.4"/></svg>Agregar comentarios</button>
+      <button type="button" data-h="exportar" data-t="Pásalo a Word, a texto o a imágenes PNG o JPG. El PDF original no cambia." aria-pressed="false"><svg viewBox="0 0 32 32" fill="none" stroke="#2EC4B6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h11l6 6v6"/><path d="M6 4v24h12"/><path d="M17 4v6h6"/><path d="M17 23h11M24 19l4 4-4 4" stroke-width="2.4"/></svg>Exportar un PDF</button>
+      <button type="button" data-h="sello" data-t="Pon «Pagado», «Aprobado» o tu propio sello, con la fecha si quieres." aria-pressed="false"><svg viewBox="0 0 32 32" fill="none" stroke="#E2557A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 15v-4a3 3 0 1 1 6 0v4"/><path d="M6 19h20v4H6z"/><path d="M8 15h16v4H8z" opacity=".55"/><path d="M6 28h20" stroke-width="2.4"/></svg>Agregar un sello</button>
+      <button type="button" data-h="crear" data-t="Empieza con una página en blanco o convierte tus fotos e imágenes en un PDF." aria-pressed="false"><svg viewBox="0 0 32 32" fill="none" stroke="#F0A53A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h11l6 6v18H8z"/><path d="M19 4v6h6"/><circle cx="23" cy="23" r="6" fill="#F0A53A" stroke="none"/><path d="M23 20v6M20 23h6" stroke="#fff" stroke-width="2"/></svg>Crear un PDF</button>
+      <button type="button" data-h="combinar" data-t="Elige varios PDF, ponlos en orden y júntalos en uno solo." aria-pressed="false"><svg viewBox="0 0 32 32" fill="none" stroke="#4C8DFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h9l4 4v11H4z"/><path d="M15 11h9l4 4v13H15z" opacity=".55"/><path d="M10 24v3h5M12 25l3 2-3 2" stroke-width="2"/></svg>Combinar archivos</button>
+      <button type="button" data-h="organizar" data-t="Arrastra las miniaturas para cambiar el orden. También puedes girar y borrar páginas." aria-pressed="false"><svg viewBox="0 0 32 32" fill="none" stroke="#5FD39A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="9" height="10" rx="1.5"/><rect x="18" y="5" width="9" height="10" rx="1.5"/><rect x="5" y="19" width="9" height="10" rx="1.5" opacity=".55"/><path d="M19 24h8M23 20v8" stroke-width="2.4"/></svg>Organizar páginas</button>
+      <button type="button" data-h="encabezado" data-t="Pon el número de página, la fecha o un texto en todas las páginas a la vez." aria-pressed="false"><svg viewBox="0 0 32 32" fill="none" stroke="#3FB6A8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h18v24H7z"/><path d="M11 8h10M11 24h10" stroke-width="2.8"/><path d="M11 13h10M11 17h7" opacity=".55"/></svg>Encabezado y pie</button>
+      <button type="button" data-h="marca" data-t="Cruza la página con un texto grande y transparente, como «CONFIDENCIAL»." aria-pressed="false"><svg viewBox="0 0 32 32" fill="none" stroke="#9AA7FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h18v24H7z"/><path d="M11 22l10-12" stroke-width="3" opacity=".55"/></svg>Marca de agua</button>
+      <button type="button" data-h="imprimir" data-t="Imprime el PDF entero o solo las páginas que elijas. Está en el panel Editar y en el menú." aria-pressed="false"><svg viewBox="0 0 32 32" fill="none" stroke="#5DB7E8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11V4h14v7"/><rect x="4" y="11" width="24" height="11" rx="2"/><path d="M9 18h14v10H9z"/><path d="M12 22h8M12 25h5" opacity=".55"/></svg>Imprimir</button>
+      <button type="button" data-h="medir" data-t="Mide distancias y áreas sobre la página. Si es un plano, elige su escala y verás la medida real." aria-pressed="false"><svg viewBox="0 0 32 32" fill="none" stroke="#C08BFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21 21 3l8 8-18 18z"/><path d="M8 16l3 3M12 12l2 2M16 8l3 3M20 4l2 2" stroke-width="1.8"/></svg>Medir objetos</button>
+    </div>
+    <div class="escena">
+      <div class="marco captura" id="h-marco"><div class="camara"><img src="img/herramientas/editar-3.webp" width="1296" height="816" loading="lazy" alt=""><img class="ve" src="img/herramientas/editar-3.webp" width="1296" height="816" loading="lazy" alt="Editar un PDF: escribe lo nuevo">
+        <svg class="raton" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="3" r="3"/><path d="M5 3v16l4.2-4 2.7 6 2.8-1.2-2.7-6H18z"/></svg></div></div>
+      <div class="guia"><ol id="h-pasos">
+        <li><button type="button">Haz clic en la línea que quieras cambiar</button></li>
+        <li><button type="button">Escribe lo nuevo</button></li>
+      </ol><button type="button" class="boton otro" id="h-ver">Ver cómo se hace</button></div>
+      <div class="pie" aria-live="polite"><h3 id="h-n">Editar un PDF</h3><p id="h-t">Haz clic en una línea del PDF y escribe encima. También puedes añadir textos e imágenes, y mover o cambiar las que ya hay.</p></div>
+    </div>
+  </div>
+  <div class="botones">
+    <a class="boton" href="https://github.com/aratio-nipido/Modiffica/releases/latest/download/Instalar-Modiffica.exe">Descargar Modiffica</a>
+    <a class="boton otro" href="https://github.com/aratio-nipido/Modiffica">Ver el código</a>
+  </div>
+  <p class="nota">Windows 10 y 11, unos 44 MB. Capturas de Modiffica con documentos de ejemplo.</p>
+</div></section>
+
+<section class="banda porque" id="pdf24"><div class="dentro">
+  <h2>¿Por qué Modiffica y no PDF24?</h2>
+  <div>
+    <p>PDF24 también es gratis y hace cosas que Modiffica no hace, como reconocer el texto de un documento escaneado. Pero todavía no cambia el texto que ya trae un PDF. Su ayuda propone taparlo y escribir encima, o pasar el PDF a Word.</p>
+    <p>En Modiffica cambias esa línea directamente. Se queda en su sitio, con su tamaño y su color. La letra pasa a ser una de estas siete: Arial, Calibri, Segoe UI, Verdana, Times New Roman, Georgia o Courier New. Si tu PDF usa otra, notarás la diferencia en esa línea.</p>
+    <p class="nota">Comprobado en la <a href="https://help.pdf24.org/en/edit-pdf-with-pdf24/">ayuda de PDF24</a> el 21 de diciembre de 2026.</p>
+  </div>
+</div></section>
+
+<section class="banda programa atrapa" id="atrapa"><div class="dentro">
+  <div class="cabeza">
+    <img src="img/atrapa.svg" alt="Logo de Atrapa" width="72" height="72">
+    <div>
+      <h2>Atrapa descarga vídeos y música de Internet</h2>
+      <p>Pega un enlace, elige la calidad y pulsa Descargar.</p>
+    </div>
+  </div>
+  <div class="probar pasos" id="pasos">
+    <div class="elige">
+      <div class="par" id="p-par" role="group" aria-label="Qué quieres descargar"><button type="button" data-m="v" aria-pressed="true">Vídeo</button><button type="button" data-m="m" aria-pressed="false">Música</button></div>
+      <ol>
+        <li><button type="button" aria-current="false"><b>Pega el enlace</b><span>Copia la dirección de la página y pégala arriba.</span></button></li>
+        <li><button type="button" aria-current="false"><b>Elige qué quieres</b><span id="p-que">Vídeo en MP4, con la calidad que prefieras.</span></button></li>
+        <li><button type="button" aria-current="false"><b>Pulsa Descargar</b><span>Verás cuánto lleva y cuánto le queda.</span></button></li>
+        <li><button type="button" aria-current="true"><b>Ya lo tienes</b><span>Ábrelo desde la lista o ve a su carpeta.</span></button></li>
+      </ol>
+    </div>
+    <div class="escena">
+      <div class="marco captura"><img id="p-a" src="img/atrapa/lista-v.webp" width="1500" height="705" loading="lazy" alt=""><img id="p-b" class="ve" src="img/atrapa/lista-v.webp" width="1500" height="705" loading="lazy" alt="Atrapa con el vídeo de ejemplo ya descargado">
+        <svg class="raton" id="p-raton" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="3" r="3"/><path d="M5 3v16l4.2-4 2.7 6 2.8-1.2-2.7-6H18z"/></svg></div>
+      <button type="button" class="boton otro" id="p-ver">Ver la animación</button>
+    </div>
+  </div>
+  <ul class="hace dos">
+    <li>Descarga listas y canales enteros.</li>
+    <li>Lleva varias descargas a la vez, con pausa.</li>
+    <li>Convierte, recorta y comprime tus archivos.</li>
+    <li>Sigue canales y te avisa cuando publican algo nuevo.</li>
+  </ul>
+  <div class="botones">
+    <a class="boton" href="https://github.com/aratio-nipido/Atrapa/releases/latest/download/Instalar-Atrapa.exe">Descargar Atrapa</a>
+    <a class="boton otro" href="https://github.com/aratio-nipido/Atrapa">Ver el código</a>
+  </div>
+  <p class="nota">Descarga solo contenido tuyo, libre o que tengas permiso para guardar. Atrapa no descarga contenido protegido con DRM. El ejemplo es «Sintel», un corto libre de Blender Studio, y la animación va más rápido que una descarga real.</p>
+</div></section>
+
+<section class="banda instalar gris" id="confianza"><div class="dentro">
+  <h2>Antes de instalar</h2>
+  <div class="tres">
+    <div><h3>Puede salir un aviso azul</h3><p>Windows avisa cuando un programa es nuevo y poca gente lo ha descargado. Si lo has bajado desde esta página, pulsa «Más información» y después «Ejecutar de todas formas».</p></div>
+    <div><h3>Tus archivos se quedan en tu ordenador</h3><p>Modiffica no sube tus PDF a ningún sitio. Los dos programas miran en GitHub si hay una versión nueva, y Atrapa además actualiza su motor de descargas. Puedes quitarlo en sus ajustes.</p></div>
+    <div><h3>El código está a la vista</h3><p>Los dos son software libre. Cualquiera puede leer cómo están hechos, y cada instalador se crea en GitHub a partir de ese mismo código.</p></div>
+  </div>
+</div></section>
+
+<section class="banda persona" id="quien"><div class="dentro">
+  <h2>Quién soy</h2>
+  <div>
+    <p>Soy Adam y me gusta programar. Me cansé de que tantos programas pidan una suscripción para hacer cosas sencillas, así que empecé a crear los míos, para mí y para la gente que tengo cerca.</p>
+    <p>¿Por qué TallerAdam? Porque, de momento, no se me ha ocurrido un nombre más creativo.</p>
+    <div class="contacto" id="contacto">
+      <h3>Contacto</h3>
+      <p>Si algo falla, escríbeme a <a href="mailto:afamiober@gmail.com">afamiober@gmail.com</a>. Cuéntame qué programa es y qué estabas haciendo.</p>
+      <p>También puedes escribirlo en GitHub, en la página de <a href="https://github.com/aratio-nipido/Modiffica/issues">Modiffica</a> o en la de <a href="https://github.com/aratio-nipido/Atrapa/issues">Atrapa</a>. Hace falta una cuenta gratuita, y lo que escribas será público.</p>
+    </div>
+  </div>
+</div></section>
+</main>
+
+<footer><div class="dentro">
+  <span>TallerAdam, programas gratis hechos por Adam</span>
+  <a href="https://github.com/aratio-nipido">GitHub</a>
+  <a href="#inicio">Volver arriba</a>
+</div></footer>
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const quieto=matchMedia('(prefers-reduced-motion:reduce)');
+const pulsa=(bs,b,at='aria-pressed')=>bs.forEach(x=>x.setAttribute(at,x===b));
+const carga=src=>{const i=new Image;i.src=src;return i.decode().catch(()=>{})};
+
+// Cada vez que una animación vuelve a entrar en pantalla, empieza de nuevo; al salir, se para.
+function alPasar(marco,entra,sale){
+  let dentro=false;
+  const ojo=new IntersectionObserver(es=>{
+    const v=es[es.length-1].intersectionRatio;
+    if(!dentro&&v>=.55){dentro=true;entra()}
+    else if(dentro&&v<.1){dentro=false;sale()}
+  },{threshold:[0,.1,.55]});
+  ojo.observe(marco);
+}
+
+// Herramientas de Modiffica. Cada paso: texto, captura antes, captura después, dónde se hace clic (en %) y, si se arrastra, hasta dónde.
+const PASOS={"editar":[["Haz clic en la línea que quieras cambiar",1,2,[29.3,26.9]],["Escribe lo nuevo",2,3,[29.3,26.9]]],
+"rellenar":[["Haz clic en los campos y escribe",1,2,[41.4,41.5]],["Pulsa «Añadir firma» y ponla en su sitio",2,3,[77.9,60.1]]],
+"comentar":[["Elige una herramienta, como resaltar",1,2,[78.7,30.1]],["Arrastra sobre el texto",2,3,[25.4,50.3],[33.1,50.3]]],
+"exportar":[["Elige Word, texto o imágenes",1,2,[34.6,50.5]],["Pulsa «Exportar»",2,3,[69.0,70.8]]],
+"sello":[["Elige un sello",1,2,[35.4,40.4]],["Haz clic donde lo quieras",3,4,[71.6,34.0]]],
+"crear":[["Pulsa «Crear un PDF»",1,2,[51.4,24.7]],["Elige tus imágenes, o una página en blanco",2,3,[57.9,27.6]]],
+"combinar":[["Añade los PDF que quieras juntar",1,2,[33.0,76.9]],["Pulsa «Combinar»",2,3,[69.3,76.9]]],
+"organizar":[["Arrastra una página a su nuevo sitio",1,2,[7.9,95.0],[7.9,46.2]]],
+"encabezado":[["Escribe un texto o inserta el número",1,2,[16.6,45.1]],["Pulsa «Aplicar»",2,3,[65.2,83.2]]],
+"marca":[["Escribe el texto",1,2,[31.7,30.6]],["Pulsa «Aplicar»",2,3,[57.5,75.4]]],
+"imprimir":[["Pulsa «Imprimir» y elige las páginas",1,1,[76.8,92.1]]],
+"medir":[["Elige la escala del plano",1,2,[83.2,57.9]],["Arrastra de un lado a otro",2,3,[29.4,81.8],[57.3,81.8]]]};
+const hs=$$('.elige>button[data-h]'),marco=$('#h-marco'),camara=$('#h-marco .camara'),flecha=$('#h-marco .raton'),lista=$('#h-pasos'),hver=$('#h-ver');
+let turno=0,ahora=hs[0],vista=$('#h-marco .ve'),en=0,andando=false;
+const espera=ms=>new Promise(r=>setTimeout(r,ms));
+const nombre=h=>h.textContent.trim();
+const ruta=n=>`img/herramientas/${ahora.dataset.h}-${n}.webp`;
+const alt=p=>`${nombre(ahora)}: ${p[0].toLowerCase()}`;
+function captura(n,texto){
+  if(vista.src.endsWith(ruta(n))){vista.alt=texto;return}
+  const otra=$('#h-marco img:not(.ve)');
+  otra.src=ruta(n);otra.alt=texto;vista.alt='';vista.classList.remove('ve');otra.classList.add('ve');vista=otra;
+}
+const lleva=([x,y])=>{flecha.style.left=x+'%';flecha.style.top=y+'%'};
+const acerca=p=>{if(p)camara.style.transformOrigin=p[0]+'% '+p[1]+'%';camara.style.transform=p?'scale(1.55)':'none'};
+const marca=n=>[...lista.querySelectorAll('button')].forEach((b,i)=>b.setAttribute('aria-current',i===n));
+const suelta=t=>{andando=false;hver.textContent=t};
+async function ensena(desde){
+  const yo=++turno,ps=PASOS[ahora.dataset.h],sigo=async ms=>{await espera(ms);return yo===turno};
+  andando=true;hver.textContent='Pausar';flecha.classList.remove('anda','clic');
+  await Promise.all(ps.flatMap(p=>[p[1],p[2]]).map(n=>carga(ruta(n))));
+  if(yo!==turno)return;
+  for(let n=desde;n<ps.length;n++){
+    const [,antes,despues,p,hasta]=ps[n];
+    en=n;marca(n);acerca(null);captura(antes,alt(ps[n]));
+    if(!await sigo(n===desde?400:750))return;
+    acerca(hasta?[(p[0]+hasta[0])/2,(p[1]+hasta[1])/2]:p);flecha.classList.add('anda');lleva(p);
+    if(!await sigo(1100))return;
+    flecha.classList.remove('clic');flecha.getBoundingClientRect();flecha.classList.add('clic');
+    if(!await sigo(250))return;
+    if(hasta){lleva(hasta);if(!await sigo(700))return}
+    captura(despues,alt(ps[n]));
+    if(!await sigo(1100))return;
+  }
+  acerca(null);flecha.classList.remove('anda');suelta('Repetir');
+}
+// Si el sistema pide menos movimiento, solo el resultado de ese paso.
+function quieta(n){++turno;const p=PASOS[ahora.dataset.h][n];en=n;marca(n);acerca(null);flecha.classList.remove('anda');captura(p[2],alt(p));hver.hidden=true}
+const muestra=n=>quieto.matches?quieta(n):ensena(n);
+const enlaza=()=>[...lista.querySelectorAll('button')].forEach((b,n)=>b.onclick=()=>muestra(n));
+function herramienta(h){
+  ahora=h;pulsa(hs,h);$('#h-n').textContent=nombre(h);$('#h-t').textContent=h.dataset.t;
+  const ps=PASOS[h.dataset.h];
+  lista.replaceChildren(...ps.map(([t])=>{const li=document.createElement('li'),b=document.createElement('button');b.type='button';b.textContent=t;li.append(b);return li}));
+  enlaza();muestra(quieto.matches?ps.length-1:0);
+}
+// En el móvil la captura queda encima de los botones: si no se ve, se sube hasta ella.
+hs.forEach(h=>h.onclick=()=>{herramienta(h);if(marco.getBoundingClientRect().top<0)marco.scrollIntoView({block:'start'})});
+hver.onclick=()=>{if(andando){++turno;suelta('Seguir')}else ensena(hver.textContent==='Seguir'?en:0)};
+enlaza();
+if(quieto.matches)quieta(1);
+alPasar(marco,()=>{if(!quieto.matches)ensena(0)},()=>{++turno;suelta('Repetir')});
+
+// Atrapa paso a paso. Cada cuadro: paso, captura, sitio del ratón en % (si se mueve) y cuánto dura.
+const ps=$$('.pasos li button'),ms=[...$('#p-par').children],raton=$('#p-raton'),ver=$('#p-ver');
+const pa=$('#p-a'),pb=$('#p-b');
+const EDIT=[32.3,14.7],MODO=[35.3,27.9],IR=[62.9,14.7],PLAY=[82.8,57];
+let modo='v',i=0,reloj=0,arriba=pb;
+const cuadros=()=>[[0,'vacio',EDIT,1100],[0,'enlace',EDIT,1500,1],[1,'opciones-v',MODO,1000],[1,'opciones-'+modo,MODO,1500,1],
+  [2,'opciones-'+modo,IR,1000],[2,'baja1-'+modo,IR,1000,1],[2,'baja2-'+modo,IR,1000],[3,'lista-'+modo,PLAY,0]];
+const TEXTO={vacio:'Atrapa con la barra vacía',enlace:'Atrapa con el enlace pegado','opciones-v':'Atrapa con Vídeo, MP4 y 1080p elegidos','opciones-m':'Atrapa con Audio, MP3 y 320 kbps elegidos'};
+function pinta(n){
+  const [paso,img,[x,y],,clic]=cuadros()[n],src=`img/atrapa/${img}.webp`;
+  i=n;pulsa(ps,ps[paso],'aria-current');
+  if(!arriba.src.endsWith(src)){const otra=arriba===pa?pb:pa;otra.src=src;otra.alt=TEXTO[img]||(img[0]==='b'?'Atrapa descargando el ejemplo':'Atrapa con el ejemplo ya descargado');arriba.alt='';arriba.classList.remove('ve');otra.classList.add('ve');arriba=otra}
+  raton.style.left=x+'%';raton.style.top=y+'%';raton.classList.add('anda');raton.classList.remove('clic');
+  if(clic){raton.getBoundingClientRect();raton.classList.add('clic')}
+}
+const para=t=>{clearTimeout(reloj);reloj=0;ver.textContent=t};
+function sigue(n){
+  pinta(n);
+  if(n===7)return para('Repetir');
+  ver.textContent='Pausar';reloj=setTimeout(()=>sigue(n+1),cuadros()[n][3]);
+}
+let listo;
+const todas=()=>listo??=Promise.all(['vacio','enlace',...'vm'].flatMap(m=>m.length>1?[m]:['opciones-','baja1-','baja2-','lista-'].map(x=>x+m)).map(x=>carga(`img/atrapa/${x}.webp`)));
+let pedido=0;
+async function empieza(n){const yo=++pedido;clearTimeout(reloj);await todas();if(yo===pedido){clearTimeout(reloj);sigue(n)}}
+ver.onclick=()=>{if(reloj){++pedido;para('Seguir')}else empieza(ver.textContent==='Seguir'?Math.min(i+1,7):0)};
+ps.forEach((p,n)=>p.onclick=()=>{++pedido;pinta([1,3,5,7][n]);para(n===3?'Repetir':'Seguir')});
+ms.forEach(m=>m.onclick=()=>{modo=m.dataset.m;pulsa(ms,m);
+  $('#p-que').textContent=modo==='v'?'Vídeo en MP4, con la calidad que prefieras.':'Solo el audio, en MP3 u otro formato.';
+  quieto.matches?(++pedido,pinta(3),para('Seguir')):empieza(2)});
+alPasar($('.pasos .marco'),()=>{if(!quieto.matches)empieza(0)},()=>{++pedido;para('Repetir')});
+}
+</script>
+<script src="mascota.js"></script>
+</body>
+</html>

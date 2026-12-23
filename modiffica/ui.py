@@ -1457,9 +1457,17 @@ def main():
     if splash is not None:
         splash.finish()                      # y se desvanece encima de ella
     try:
+        from . import recuento
+        w.recuento = recuento.Recuento(w)
+    except Exception:                        # sin recuento, Modiffica funciona igual
+        w.recuento = None
+    try:
         from . import familia
-        if familia.toca(w.s):                # cuando ya ha terminado la animación del logo
-            QTimer.singleShot(arranque.TOTAL - arranque.OUT + 400, lambda: familia.mostrar(w))
+        espera = arranque.TOTAL - arranque.OUT + 400     # cuando ya ha terminado la animación del logo
+        if w.recuento and not w.s["recuento"]:
+            QTimer.singleShot(espera, lambda: recuento.preguntar(w))    # una ventana cada vez: el otro aviso, al abrir otro día
+        elif familia.toca(w.s):
+            QTimer.singleShot(espera, lambda: familia.mostrar(w))
     except Exception:                        # el aviso tampoco
         pass
     files = [a for a in sys.argv[1:] if a.lower().endswith(".pdf") and os.path.isfile(a)]

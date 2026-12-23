@@ -5,7 +5,7 @@ name: Compilar Modiffica
 
 on:
   push:
-    paths-ignore: ["**.md"]
+    paths-ignore: ["**.md", "docs/**"]
   workflow_dispatch:
   release:
     types: [published]

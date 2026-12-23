@@ -2,7 +2,7 @@
 
 Editor de PDF gratuito para Windows 10/11, de la familia **TallerAdam** (como [Atrapa](https://github.com/aratio-nipido/Atrapa)).
 
-**Versión 1.3.1: editar, rellenar y firmar.** Abre un PDF y:
+**Versión 1.4: editar, rellenar y firmar.** Abre un PDF y:
 
 - añade texto donde quieras (fuente, tamaño, color, negrita, cursiva, alineación);
 - cambia los textos que ya trae el PDF, también las listas con viñetas (Intro añade otra línea a la lista);
@@ -30,6 +30,19 @@ Más adelante: combinar, firmar y escanear.
 Descarga `Instalar-Modiffica.exe` de la última versión en [Releases](https://github.com/aratio-nipido/Modiffica/releases).
 Se instala solo para tu usuario (no pide permisos de administrador) y se actualiza sola.
 
+## Privacidad
+
+Modiffica no envía tus PDF ni nada sobre ti. Solo se conecta a GitHub para buscar versiones nuevas (se puede quitar en
+Preferencias) y, **solo si aceptas**, para contar este equipo de forma anónima.
+
+La primera vez que se abre, pregunta si quieres contarlo. Si dices que sí, descarga un
+[archivo mínimo](https://github.com/aratio-nipido/Modiffica/releases/tag/recuento) una vez al empezar y otro una vez al mes; GitHub suma esas descargas y
+Adam solo ve el total. No hay ningún identificador. Como en cualquier conexión, GitHub recibe tu dirección IP y la trata según
+[su política](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement); Adam no la recibe.
+Puedes cambiarlo cuando quieras en **Preferencias → Actualizar**.
+
+La [política de privacidad](PRIVACIDAD.md) completa, en español e inglés.
+
 ## Para desarrolladores
 
 ```
@@ -43,10 +56,6 @@ python Modiffica.pyw
 - `instalador/tienda/` y `herramientas/hacer_tienda.ps1` crean el paquete para Microsoft Store (`Modiffica-tienda.msix`, en Actions → Artifacts). Los datos de `identidad.json` son los que da Partner Center al reservar el nombre.
 - `herramientas/probar.py` prueba lo esencial (abrir, editar, guardar) sin abrir ventanas; GitHub Actions lo pasa antes de crear el instalador.
 - `herramientas/hacer_paquete.py` crea `Modiffica-actualizacion.zip` (actualización pequeña, solo código).
-
-## Privacidad
-
-Modiffica no recoge ni envía datos tuyos ni tus documentos: [política de privacidad](PRIVACIDAD.md).
 
 ## Licencia
 

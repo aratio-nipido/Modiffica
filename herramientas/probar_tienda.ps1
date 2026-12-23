@@ -37,6 +37,15 @@ if ($LASTEXITCODE) { exit $LASTEXITCODE }
 powershell -NoProfile -Command "Invoke-CommandInDesktopPackage -PackageFamilyName '$family' -AppId Modiffica -Command (Join-Path (Get-AppxPackage '$($id.nombre)').InstallLocation 'Modiffica.exe') -Args ('\`"' + '$pdf' + '\`"')"
 "Con un PDF: " + (Ventana "*prueba de*")
 if (Test-Path "$env:LOCALAPPDATA\Packages\$family\LocalCache\Roaming\Modiffica\errores.log") { Get-Content "$env:LOCALAPPDATA\Packages\$family\LocalCache\Roaming\Modiffica\errores.log"; throw "Modiffica ha anotado errores" }
+#TEMPORAL
+Start-Sleep 6
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+$bmp = New-Object Drawing.Bitmap $b.Width, $b.Height
+[Drawing.Graphics]::FromImage($bmp).CopyFromScreen(0, 0, 0, 0, $bmp.Size)
+$bmp.Save("$tmp\c.jpg", [Drawing.Imaging.ImageFormat]::Jpeg)
+"CAPTURA " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$tmp\c.jpg"))
+#FIN
 Get-Process pythonw -ErrorAction SilentlyContinue | Stop-Process -Force
 powershell -NoProfile -Command "Get-AppxPackage '$($id.nombre)' | Remove-AppxPackage"
 exit 0

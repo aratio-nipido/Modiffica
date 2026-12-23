@@ -1024,6 +1024,28 @@ check(bar(1, 5) and bar.dlg.value() == 1, "la barra de progreso avanza")
 bar.dlg.cancel()
 check(not bar(2, 5), "y «Cancelar» la para")
 bar.close()
+# Recuento anónimo: sin un sí no se pide nada; con él, una vez la instalación y una vez cada mes
+from modiffica import recuento  # noqa: E402
+w.s.update(recuento="", recuento_alta=False, recuento_mes="")
+check(recuento.pendiente(w.s) is None, "sin contestar no se cuenta el equipo")
+for d in w.findChildren(__import__("PySide6.QtWidgets", fromlist=["QDialog"]).QDialog):
+    d.close()
+pr = recuento.preguntar(w)
+check(pr is not None and recuento.preguntar(w) is None, "la pregunta del recuento sale una sola vez")
+pr.close()
+check(w.s["recuento"] == "no" and recuento.pendiente(w.s) is None and recuento.preguntar(w) is None, "cerrar la pregunta es decir que no")
+w.s.put("recuento", "")
+pr = recuento.preguntar(w)
+pr.yes.click()
+check(w.s["recuento"] == "si" and recuento.pendiente(w.s) == "instalaciones.txt", "al aceptar se cuenta primero la instalación")
+recuento.apuntar(w.s, "instalaciones.txt")
+check(recuento.pendiente(w.s) == f"activos-{recuento.mes()}.txt", "después, el mes")
+recuento.apuntar(w.s, recuento.pendiente(w.s))
+check(recuento.pendiente(w.s) is None, "y no se repite en el mismo mes")
+w.s.put("recuento_mes", "2020-01")
+check(recuento.pendiente(w.s) == f"activos-{recuento.mes()}.txt", "al cambiar de mes se vuelve a contar")
+w.s.put("recuento", "no")
+check(recuento.pendiente(w.s) is None, "al quitarlo en Preferencias se deja de contar")
 # Deshacer: las copias del PDF van a un archivo temporal, no a la memoria, y se borran cuando ya no hacen falta
 sdoc = D.Document(src.tobytes())
 sk = sdoc.pages[0]["key"]
