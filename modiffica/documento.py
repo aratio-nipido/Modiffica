@@ -8,7 +8,7 @@ Cómo se guarda el trabajo mientras se edita:
   hasta guardar; al guardar se escribe dentro del PDF.
 Todas las medidas están en puntos de la página sin girar, que es lo que usa PyMuPDF.
 """
-import atexit, copy, glob, itertools, math, os, re, shutil, tempfile, time, warnings
+import atexit, copy, glob, itertools, math, os, re, shutil, struct, tempfile, time, warnings
 import pymupdf
 from PySide6.QtCore import QBuffer, QIODevice, QObject, Signal
 from PySide6.QtGui import QImage, QTransform
@@ -215,6 +215,42 @@ def render_obj(o, page_rot, scale):
     return img
 
 
+def is_signed(data):
+    """¿Lleva una firma digital que cubre el archivo tal como está? La firma dice qué bytes cubre (todo menos el hueco donde
+    va ella misma). Si el PDF se volvió a escribir después, ese hueco ya no coincide: la firma ya no valía."""
+    for m in re.finditer(rb"/ByteRange\s*\[\s*0\s+(\d+)\s+(\d+)\s+(\d+)\s*\]", data):
+        a, b, n = map(int, m.groups())
+        if a < b and b + n <= len(data) and b"<" in data[max(0, a - 1):a + 1] and b">" in data[b - 1:b + 1]:
+            return True
+    return False
+
+
+def font_serif(pdf, xref):
+    """¿La fuente tiene remates? True, False o None si no lo dice."""
+    try:
+        data = pdf.extract_font(xref)[3] or b""
+        for i in range(struct.unpack(">H", data[4:6])[0] if len(data) > 12 and data[:4] in (b"\0\1\0\0", b"OTTO", b"true") else 0):
+            tag, _sum, at, _len = struct.unpack(">4sIII", data[12 + 16 * i:28 + 16 * i])
+            if tag == b"OS/2":
+                family, panose = data[at + 30], data[at + 32:at + 34]      # clase de letra y «Panose»: tipo y remates
+                if panose[0] == 2 and panose[1] > 1:
+                    return panose[1] < 11
+                if family:
+                    return family in (1, 2, 3, 4, 5, 7)
+        obj = pdf.xref_object(xref)
+        for key in ("DescendantFonts", "FontDescriptor"):                  # la descripción que da el PDF de la fuente
+            m = re.search(rf"/{key}\s*\[?\s*(\d+) 0 R", obj)
+            if m:
+                obj = pdf.xref_object(int(m[1]))
+                m = re.match(r"\s*\[\s*(\d+) 0 R", obj)                    # la lista también puede ir aparte
+                if m:
+                    obj = pdf.xref_object(int(m[1]))
+        m = re.search(r"/Flags (\d+)", obj)
+        return True if m and int(m[1]) & 2 else None
+    except Exception:
+        return None
+
+
 def render_page(page, scale, clip=None):
     """Imagen de la página (o solo del trozo `clip`, en medidas de la página tal como se ve)."""
     pix = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False, clip=clip)
@@ -238,6 +274,8 @@ class Document(QObject):
         self.undo_stack, self.redo_stack = [], []
         self.version = 0          # sube cada vez que cambia el contenido de `src`
         self.dirty = False
+        self.signed = is_signed(data)     # con firma digital: deja de valer al guardar cambios
+        self._serif = {}                  # nombre de fuente: si lleva remates
 
     @classmethod
     def open(cls, path, password=None):
@@ -276,6 +314,18 @@ class Document(QObject):
                     return key, o
         return None, None
 
+    def family(self, key, span):
+        """La fuente de Modiffica que más se parece a la de este texto."""
+        name = span["font"]
+
+        def serif():
+            if name not in self._serif:
+                plain = lambda s: re.sub(r"\W", "", s.split("+")[-1]).lower()
+                xref = next((f[0] for f in self.page(key).get_fonts(full=True) if plain(f[3]) == plain(name)), 0)
+                self._serif[name] = font_serif(self.src, xref) if xref else None
+            return self._serif[name]
+        return core.guess_family(name, span["flags"], serif)
+
     def lines(self, key):
         """Líneas de texto que trae la página, con su estilo, para poder cambiarlas."""
         out = []
@@ -290,7 +340,7 @@ class Document(QObject):
                     continue
                 s = max(spans, key=lambda s: len(s["text"]))
                 out.append(dict(rect=list(ln["bbox"]), rot=rot, text="".join(x["text"] for x in ln["spans"]).strip(),
-                                size=round(s["size"], 1), color=hex_color(s["color"]), font=core.guess_family(s["font"], s["flags"]),
+                                size=round(s["size"], 1), color=hex_color(s["color"]), font=self.family(key, s),
                                 bold=bool(s["flags"] & 16) or "bold" in s["font"].lower(),
                                 italic=bool(s["flags"] & 2) or "italic" in s["font"].lower() or "oblique" in s["font"].lower(),
                                 origin=list(spans[0]["origin"]), asc=spans[0].get("ascender", .9)))
@@ -816,7 +866,9 @@ class Document(QObject):
             except OSError:
                 pass
             raise
-        self.path, self.dirty = path, False
+        self.path, self.dirty, self.signed = path, False, False
+        for st in self.undo_stack + self.redo_stack:
+            st["dirty"] = True               # deshacer después de guardar ya no es lo que hay en el archivo
         self.changed.emit("estado")
 
 
