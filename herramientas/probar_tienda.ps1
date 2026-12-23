@@ -30,7 +30,11 @@ function Ventana($titulo) {
 }
 
 Start-Process "shell:AppsFolder\$family!Modiffica"
-"Desde el menú Inicio: " + (Ventana "Modiffica*")
+# Lo primero que sale es la pregunta del idioma. Se cierra sin elegir y Modiffica tiene que abrirse igual.
+$titulo = "Modiffica * Idioma / Language"
+"La primera vez: " + (Ventana $titulo)
+Get-Process pythonw | Where-Object { $_.MainWindowTitle -like $titulo } | ForEach-Object { $_.CloseMainWindow() | Out-Null }
+"Desde el menú Inicio: " + (Ventana "Modiffica")
 # Un PDF con espacios y acentos en el nombre, como al elegir Modiffica en «Abrir con».
 $pdf = "$tmp\prueba de ñandú.pdf"
 build\Modiffica\python\python.exe -s -c "import sys, pymupdf; d = pymupdf.open(); d.new_page().insert_text((72, 72), 'Hola'); d.save(sys.argv[1])" $pdf

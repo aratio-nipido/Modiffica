@@ -197,8 +197,8 @@ class PrefsDialog(QDialog):
             b = QPushButton()
             b.setCheckable(True)
             b.setChecked(k == self.s["accent"])
-            b.setToolTip(name)
-            b.setAccessibleName(name)
+            b.setToolTip(tr(name))
+            b.setAccessibleName(tr(name))
             b.setCursor(Qt.PointingHandCursor)
             b.setFixedSize(34, 34)
             b.colors = color, hover
