@@ -68,20 +68,6 @@ $exe = (powershell -NoProfile -Command "(Get-AppxPackage '$($id.nombre)').Instal
 Start-Process $exe -ArgumentList "`"$pdf`""
 "Con un PDF: " + (Ventana "*prueba de*")
 if (Test-Path "$env:LOCALAPPDATA\Packages\$family\LocalCache\Roaming\Modiffica\errores.log") { Get-Content "$env:LOCALAPPDATA\Packages\$family\LocalCache\Roaming\Modiffica\errores.log"; throw "Modiffica ha anotado errores" }
-#TEMPORAL: elegir Modiffica en la ventana de Windows
-Get-Process pythonw | Stop-Process -Force; Start-Sleep 2
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-Add-Type -Namespace T -Name M -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(int f, int x, int y, int d, int e);'
-function Clic($x, $y) { [Windows.Forms.Cursor]::Position = New-Object Drawing.Point $x, $y; Start-Sleep -m 400; [T.M]::mouse_event(2,0,0,0,0); [T.M]::mouse_event(4,0,0,0,0); Start-Sleep 2 }
-function Foto { $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $bmp = New-Object Drawing.Bitmap $b.Width, $b.Height
-  [Drawing.Graphics]::FromImage($bmp).CopyFromScreen(0, 0, 0, 0, $bmp.Size); $bmp.Save("$tmp\c.jpg", [Drawing.Imaging.ImageFormat]::Jpeg)
-  "CAPTURA " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$tmp\c.jpg")) }
-Start-Process $pdf; Start-Sleep 5; Foto
-Clic 500 298; Clic 411 666; Start-Sleep 5; Foto
-"Elegido en Windows (Siempre): " + (Ventana "*prueba de*")
-Get-Process pythonw | Stop-Process -Force; Start-Sleep 2
-Start-Process $pdf; "Doble clic después: " + (Ventana "*prueba de*"); Foto
-#FIN
 Get-Process pythonw -ErrorAction SilentlyContinue | Stop-Process -Force
 powershell -NoProfile -Command "Get-AppxPackage '$($id.nombre)' | Remove-AppxPackage"
 exit 0
