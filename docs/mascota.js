@@ -7,7 +7,7 @@ const DIBUJO=`<svg aria-hidden="true" viewBox="0 0 200 236"><defs><path id="mt-c
 const PREGUNTAS=[
 ["¿Qué programa necesito?","Para cambiar, firmar o juntar PDF, Modiffica. Para descargar vídeos y música, Atrapa.",[["Ver Modiffica","#modiffica"],["Ver Atrapa","#atrapa"]]],
 ["¿Es gratis?","Sí, los dos. No tienen anuncios ni versión de pago.",[["Conocer a Adam","#quien"]]],
-["¿Por qué sale un aviso azul al instalar?","Windows avisa cuando un programa es nuevo y poca gente lo ha descargado. Si lo has bajado desde esta página, pulsa «Más información» y después «Ejecutar de todas formas».",[["Leer más","#confianza"]]],
+["¿Por qué sale un aviso azul al instalar?","Windows avisa cuando un programa es nuevo y poca gente lo ha descargado. Con Modiffica desde Microsoft Store no sale. Si has bajado un instalador desde esta página, pulsa «Más información» y después «Ejecutar de todas formas».",[["Leer más","#confianza"]]],
 ["¿Modiffica sube mis PDF a Internet?","No. Tus PDF se quedan en tu ordenador.",[["Leer más","#confianza"]]],
 ["¿Funciona en Mac o en el móvil?","No, los dos programas son solo para Windows.",[]],
 ["Algo no me funciona","Escribe a Adam a afamiober@gmail.com. Cuéntale qué programa es y qué estabas haciendo.",[["Ir a Contacto","#contacto"]]]];
